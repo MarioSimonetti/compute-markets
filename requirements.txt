@@ -1,0 +1,6 @@
+# Pinned to the versions this was built and verified against.
+numpy>=2.0,<3
+scipy>=1.13,<2
+plotly>=5.22,<8
+dash>=2.17,<5
+dash-bootstrap-components>=1.6,<3
