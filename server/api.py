@@ -20,6 +20,7 @@ route                warm    contents
 ``/api/risk``        ~40 ms  parameter ensemble (nested MC, memoised)
 ``/api/implied``     ~15 ms  the traded market's implied distributions
 ``/api/cross``       ~320 ms four generations against one scarcity cycle
+``/api/mc``          ~30 ms  standalone GBM Monte Carlo vs its closed form
 ===================  ======  ==========================================
 
 The front end therefore debounces the expensive routes harder than the cheap
@@ -41,6 +42,7 @@ from compute_markets import calibrate as CA
 from compute_markets import chips as CH
 from compute_markets import credit as CR
 from compute_markets import implied as IM
+from compute_markets import montecarlo as MC
 from compute_markets import quote as QT
 from compute_markets import structured as ST
 from compute_markets import uq as UQ
@@ -446,6 +448,28 @@ def fit_block(ft: CA.Fit | None, prior_weight: float | None) -> dict:
     }
 
 
+@lru_cache(maxsize=16)
+def mc_view(s0: float, mu: float, sigma: float, horizon: float, n_steps: int,
+            n_paths: int, seed: int) -> dict:
+    """Memoised on the inputs: a seeded simulation is a pure function of them."""
+    r = MC.analyse(MC.GBM(s0, mu, sigma),
+                   MC.Run(horizon, n_steps, n_paths, seed))
+    return {
+        "t": a(r["t"]),
+        "fan": {k: a(x) for k, x in r["fan"].items()},
+        "exact_fan": {k: a(x) for k, x in r["exact_fan"].items()},
+        "mean": a(r["mean"]),
+        "exact_mean": a(r["exact_mean"]),
+        "exact_median": a(r["exact_median"]),
+        "sample": [a(p) for p in r["sample"]],
+        "rows": [{**row, "mc": f(row["mc"]), "exact": f(row["exact"]),
+                  "se": f(row["se"]), "z": f(row["z"])} for row in r["rows"]],
+        "ito_drag": f(r["ito_drag"]),
+        "terminal_cv": f(r["terminal_cv"]),
+        "n_paths": n_paths, "n_steps": n_steps, "seed": seed,
+    }
+
+
 # ---------------------------------------------------------------- the routes
 def create_app() -> Flask:
     app = Flask(__name__, static_folder=None)
@@ -793,6 +817,18 @@ def create_app() -> Flask:
             pw = (max(float(raw.get("prior_weight", 1.0)), 0.0)
                   if raw.get("fit") else None)
             out = dict(cross_view(scenario(v), specs, pw))
+        out["ms"] = round(tm.ms, 1)
+        return jsonify(out)
+
+    # ----------------------------------------------------------- monte carlo
+    @app.post("/api/mc")
+    def mc():
+        """Standalone GBM Monte Carlo, with the closed form beside it."""
+        with Timer() as tm:
+            g = P.group(vals(), "mc")
+            out = dict(mc_view(g["s0"], g["mu"], g["sigma"], g["horizon"],
+                               int(g["n_steps"]), int(g["n_paths"]),
+                               int(g["seed"])))
         out["ms"] = round(tm.ms, 1)
         return jsonify(out)
 

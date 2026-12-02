@@ -359,6 +359,36 @@ PARAMS: list[Param] = [
     P("uq.n_paths", "Paths per draw", 500, 4_000, 250, 1_500, "", "judgement",
       "Model risk"),
 
+    # -------------------------------------------- monte carlo (standalone GBM)
+    # Self-contained on purpose: nothing above reads these and they read
+    # nothing above, so the tab is a modelling exhibit in its own right.  Spot
+    # and volatility merely default to numbers the rest of the app uses.
+    P("mc.s0", "Initial price S0", 0.30, 8.0, 0.05, 3.05, "USD/GPU-hr",
+      "measured", "GBM model",
+      "Defaults to the same H100 index print the rest of the dashboard uses.",
+      ("mc",)),
+    P("mc.mu", "Drift mu", -0.50, 1.00, 0.01, 0.0, "/yr", "judgement",
+      "GBM model",
+      "Mean growth rate of the price: E[S_T] = S0 exp(mu T). Under a "
+      "risk-neutral measure this would be the funding rate, not a view.",
+      ("mc",)),
+    P("mc.sigma", "Volatility sigma", 0.01, 1.50, 0.01, 0.31, "/yr", "derived",
+      "GBM model",
+      "Defaults to the 0.31 one-year log-vol the structural model produces. "
+      "Constant for all time and all price levels -- the model's central "
+      "simplification.", ("mc",)),
+    P("mc.horizon", "Horizon T", 0.25, 5.0, 0.25, 1.0, "years", "judgement",
+      "Simulation", "", ("mc",)),
+    P("mc.n_paths", "Paths N", 500, 50_000, 500, 10_000, "", "judgement",
+      "Simulation",
+      "Standard error falls as 1/sqrt(N): 4x the paths for half the error.",
+      ("mc",)),
+    P("mc.n_steps", "Time steps", 4, 365, 1, 52, "", "judgement", "Simulation",
+      "Exact log-step scheme, so this changes how finely each path is "
+      "observed, not the accuracy of the terminal distribution.", ("mc",)),
+    P("mc.seed", "Random seed", 0, 9_999, 1, 42, "", "judgement", "Simulation",
+      "Same seed, same paths. Change it to see sampling error move.", ("mc",)),
+
     # --------------------------------------------------------------- engine
     P("engine.n_paths", "Monte Carlo paths", 1_000, 24_000, 1_000, 6_000, "",
       "judgement", "Engine"),

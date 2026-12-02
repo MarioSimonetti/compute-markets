@@ -18,7 +18,7 @@ compute_markets/   the models — NumPy/SciPy, no web import, usable as a librar
 server/            Flask: the parameter schema, seven JSON endpoints, the bundle
 web/               React + TypeScript, hand-rolled SVG charts, no chart library
 data/              a dated snapshot of the one traded market, committed
-tests/             102 invariant tests — 87 on the models, 15 on the serving layer
+tests/             136 invariant tests, on the models and the serving layer
 notes/             calibration record, modelling notes, the 40-minute talk track
 ```
 
@@ -44,27 +44,35 @@ What replaces it is production economics, in one direction:
 | Implied | `implied.py` | What the one traded market says, and where it disagrees |
 | Cross-section | `chips.py` | Four generations, four obsolescence rates, one cycle |
 | Calibration | `calibrate.py` | The parameters the traded curve implies, and what it pinned |
+| Monte Carlo | `montecarlo.py` | Standalone GBM simulated and checked against its closed form |
 
 Nothing downstream invents a price level that the layer above it cannot account
 for. That constraint is the whole design.
 
-## Four screens
+## Five screens
 
 The dashboard is built to be *presented*, not browsed: one claim per screen, one
 slider per claim, and the objections collapsed under each panel rather than
 printed over it.
 
-1. **Thesis** — what a $3.05 GPU-hour is made of, the chain from invoice line to
+1. **Monte Carlo** — a standalone modelling exhibit, independent of the pricing
+   stack: geometric Brownian motion simulated by exact log-steps, a table that
+   puts each Monte Carlo statistic beside its closed-form lognormal value and
+   reports the gap in standard errors, then the equations with a bullet for
+   every parameter (role, what it measures, effect of raising or lowering it),
+   the assumptions and the pitfalls. Its seven inputs (`mc.*`) are read by
+   nothing else.
+2. **Thesis** — what a $3.05 GPU-hour is made of, the chain from invoice line to
    quote, and the one comparative static that beats any demand forecast.
-2. **Forward curve** — expectation, Sharpe-scaled risk premium, and the two
+3. **Forward curve** — expectation, Sharpe-scaled risk premium, and the two
    production bounds that replace the arbitrage band.
-3. **Reservation quote** — the waterfall from mid to bid and offer, wrong-way
+4. **Reservation quote** — the waterfall from mid to bid and offer, wrong-way
    credit, size, and why the deals actually negotiated are swing options.
-4. **Model risk** — the variance budget, what drives it, and the reserve that
+5. **Model risk** — the variance budget, what drives it, and the reserve that
    falls out of it.
 
-`1`–`4` switch screens, `P` opens all 65 parameters, `R` resets to the
-calibrated set. Each screen has its own URL (`#curve`, `#quote`, `#risk`).
+`1`–`5` switch screens, `P` opens all 82 parameters, `R` resets to the
+calibrated set. Each screen has its own URL (`#mc`, `#thesis`, `#curve`, `#quote`, `#risk`); the app opens on `#mc`.
 
 ## An observable, after all
 
@@ -344,8 +352,8 @@ November 2026**.
 
 ## Interactivity and speed
 
-- **71 parameters, declared once in Python** and rendered from the API schema;
-  the front end hard-codes no parameter. Move accelerator capex on screen 1 and
+- **82 parameters, declared once in Python** and rendered from the API schema;
+  the front end hard-codes no parameter. Move accelerator capex on the Thesis screen and
   the cost floor, clearing price, forward curve, swing value, CVA and quoted
   spread all move, because they are all downstream of that number.
 - **Endpoints are split by cost, not by screen**, and the client debounces each
@@ -361,6 +369,7 @@ November 2026**.
   | `/api/cross` | 280 ms cold, cached | four generations, and the step-down inversion |
   | `/api/quote` | 106 ms | two-sided quote and the credit charge |
   | `/api/structured` | 275 ms | swing lattice and the flexibility sweep |
+  | `/api/mc` | ~30 ms | standalone GBM paths, quantile fan, and the Monte Carlo vs closed-form table |
 
 - **Common random numbers.** Monte Carlo variates are drawn once and cached, so
   changing a parameter moves the output through the model rather than through
@@ -379,7 +388,7 @@ only, so desk-policy sliders are cache hits.
 python -m unittest discover -s tests -t .
 ```
 
-129 tests, mostly identities where the right answer is known independently of the
+136 tests, mostly identities where the right answer is known independently of the
 model. Two caught real bugs:
 
 - **Zero-flex swing must reproduce the forward exactly.** It did not — a uniform

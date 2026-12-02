@@ -7,7 +7,7 @@
  * that one number.  Being able to walk that chain live, in one direction, is
  * the point of the whole thing.
  *
- * Keyboard: 1-4 switch screens, P opens every parameter, R resets to the
+ * Keyboard: 1-5 switch screens, P opens every parameter, R resets to the
  * calibrated set.  On a shared screen that is faster than hunting for a tab.
  */
 
@@ -20,12 +20,14 @@ import { Thesis } from "./views/Thesis";
 import { Curve } from "./views/Curve";
 import { Quote } from "./views/Quote";
 import { Risk } from "./views/Risk";
+import { MonteCarlo } from "./views/MonteCarlo";
 
 const VIEWS = [
-  { id: "thesis", label: "Thesis", key: "1" },
-  { id: "curve", label: "Forward curve", key: "2" },
-  { id: "quote", label: "Reservation quote", key: "3" },
-  { id: "risk", label: "Model risk", key: "4" },
+  { id: "mc", label: "Monte Carlo", key: "1" },
+  { id: "thesis", label: "Thesis", key: "2" },
+  { id: "curve", label: "Forward curve", key: "3" },
+  { id: "quote", label: "Reservation quote", key: "4" },
+  { id: "risk", label: "Model risk", key: "5" },
 ] as const;
 
 type ViewId = (typeof VIEWS)[number]["id"];
@@ -35,11 +37,12 @@ const RAIL_ORDER: Record<ViewId, string[]> = {
   curve: ["Forward curve", "Supply & demand", "Spot dynamics", "Delivery window"],
   quote: ["Delivery window", "Quote policy", "Credit", "Structured deal"],
   risk: ["Model risk", "Supply & demand", "Quote policy"],
+  mc: ["GBM model", "Simulation"],
 };
 
 function fromHash(): ViewId {
   const h = location.hash.replace("#", "");
-  return (VIEWS.find((v) => v.id === h)?.id ?? "thesis") as ViewId;
+  return (VIEWS.find((v) => v.id === h)?.id ?? "mc") as ViewId;
 }
 
 export default function App() {
@@ -152,6 +155,7 @@ export default function App() {
             {view === "curve" && <Curve vals={vals} onApply={onApply} />}
             {view === "quote" && <Quote vals={vals} />}
             {view === "risk" && <Risk vals={vals} />}
+            {view === "mc" && <MonteCarlo vals={vals} />}
           </main>
         </div>
       )}

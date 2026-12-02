@@ -100,6 +100,8 @@ const HINTS: Record<string, string> = {
   "Quote policy": "Desk risk appetite, not the market.",
   "Structured deal": "Set max = min and the contract is a forward.",
   "Model risk": "The reserve is a function of stated priors.",
+  "GBM model": "Textbook dS = μS dt + σS dW; independent of the pricing model.",
+  "Simulation": "Sample size, resolution and seed -- sampling error, not model error.",
   "Spot dynamics": "Reversion is to the structural path, not to a constant.",
 };
 

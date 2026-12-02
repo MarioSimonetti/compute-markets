@@ -222,6 +222,33 @@ export interface Implied {
   };
 }
 
+export interface MCRow {
+  name: string;
+  mc: number;
+  exact: number;
+  se: number;
+  /** (mc - exact) / se: the gap in standard errors. */
+  z: number;
+  fmt: "usd" | "pct";
+}
+
+export interface MonteCarlo {
+  ms: number;
+  t: number[];
+  fan: Record<"p05" | "p25" | "p50" | "p75" | "p95", Arr>;
+  exact_fan: Record<"p05" | "p25" | "p50" | "p75" | "p95", Arr>;
+  mean: Arr;
+  exact_mean: Arr;
+  exact_median: Arr;
+  sample: Arr[];
+  rows: MCRow[];
+  ito_drag: number;
+  terminal_cv: number;
+  n_paths: number;
+  n_steps: number;
+  seed: number;
+}
+
 export interface CrossChip {
   chip: string;
   launched: string;

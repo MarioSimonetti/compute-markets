@@ -1,10 +1,12 @@
 # 40-minute call — the script
 
-Four screens, ~28 minutes of driving, ~12 for questions. The rule: **one claim
+Four pricing screens (the Monte Carlo tab, now first, is a standalone modelling
+exhibit -- open it only if asked how the simulation is validated; the "screen
+N" labels below count the four pricing screens, which are keys `2`-`5`), ~28 minutes of driving, ~12 for questions. The rule: **one claim
 per screen, one slider per claim.** Everything else is in the collapsed notes
 and in `notes/modeling-notes.md`, to be opened only if asked.
 
-Keyboard: `1` `2` `3` `4` switch screens, `P` opens every parameter, `R` resets
+Keyboard: `1` Monte Carlo, `2` `3` `4` `5` the four pricing screens below; `P` opens every parameter, `R` resets
 to the calibrated set. Reset before each new screen so nothing is left dragged.
 
 **Before the call:** `./run.sh`, open `http://127.0.0.1:8060`, share that tab
