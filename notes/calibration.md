@@ -178,7 +178,7 @@ This is the comparison to put in front of a client, not to hide from them.
 | `credit.hazard0` | **0.035**/yr | measured | Moody's Q1-2026 forward-looking 1-year PD for US high-yield is **3.2%** ([Moody's](https://www.moodys.com/web/en/us/insights/credit-risk/private-credit/lend-extend-and-then.html)) |
 | `credit.recovery` | **0.40** | measured | Moody's ultimate-recovery data puts senior unsecured bonds at **38%** (36.7% over 1982–2010), and 40% is the standard CDS convention |
 | `credit.rate` | **0.040**/yr | derived | SOFR implied by 2026 GPU-loan pricing: SOFR+225bp printed at ~5.9%, SOFR+325bp at 7–7.5% ⇒ SOFR ≈ 3.6–4.2% |
-| `credit.wrong_way` | **1.5** | judgement | nothing observable pins it; this is the assumption the tab exists to stress |
+| `credit.wrong_way` | **1.5** | judgement | nothing observable pins it; this is the assumption the credit panel exists to stress |
 | `credit.frailty_vol` | **0.45** | judgement | |
 
 Counterparty archetypes, anchored to S&P's 1981–2024 one-year averages
@@ -194,7 +194,7 @@ through-the-cycle frequency:
 | Series-B AI lab | 0.180 | **75%** of VC-backed firms never return capital (HBS, ~2,000 companies); over a seven-year window that is 17.8%/yr |
 | Crypto/GPU reseller | 0.260 | S&P 1-yr CCC/C 26.1%, 1981–2024 |
 
-The honest caveat, stated on the tab: CoreWeave's **CDS has traded past 855bp**
+The honest caveat, stated on screen: CoreWeave's **CDS has traded past 855bp**
 and its unsecured bonds near 18% yield, which on a 40% recovery implies a
 risk-neutral intensity nearer **14%** — four times the rated-universe 3.2%.
 Where a traded spread exists it should beat a default study, and for CVA the
@@ -256,11 +256,150 @@ percentage of ACQ**, so these are stated deal terms rather than market data.
    the error was 1.34%. It is now an equality to nine places, which is what an
    identity deserves.
 
+
+## External validation — the one traded market
+
+Everything above is bottom-up or judgement. Since **1 December 2026** there is
+one external check: Polymarket ladders of "monthly average above $k" digitals
+on the **Ornn OCPI** GPU rental indices, snapshotted to
+`data/polymarket-snapshot.json` and read offline by the dashboard
+(`python -m server.polymarket --refresh` re-pulls). Eight H100 months out to
+December 2028, ~$2.5M resting liquidity, cent-wide books, zero fees.
+
+| Quantity | Market-implied | This model | Read |
+|---|---|---|---|
+| Dec-2026 monthly average | **$3.04** (median) | $3.03 | the structural stack reproduces a traded price on a *different* index to 0.4%, which also bounds the index basis |
+| 1-year log-dispersion | **0.79** | 0.31 | the market prices a distribution 2.6× wider; part longshot bias, part the tail a log-uniform prior cannot have |
+| H100 decay, Dec-26 → Dec-28 | **−25%/yr** | −7%/yr | `spot.obs_depth` is too weak for a legacy generation — the strongest single correction available |
+| Decay across generations | H100 −25%, H200 −23%, B200 −28%, B300 −16% | — | four underlyings whose ratios move: evidence against "one homogeneous unit of compute" |
+| Market price of risk at 1y | **0.45** on the median (1.38 on the mean) | 0.35 assumed | close on the median; the mean is carried by a right tail this model does not have |
+| Listed US compute future by Jun 2027 | **76%** | — | the premise of the exercise, priced |
+
+### The cross-section of generations
+
+The ladders price four generations separately, which turns one check into four.
+Each chip is re-solved under one restriction — cost is per chip, scarcity is
+market-wide — and anchored to its own traded front month, so what is tested is
+the shape:
+
+| | H100 | H200 | B200 | B300 |
+|---|---|---|---|---|
+| Capex assumed | $35,000 | $40,000 | $70,000 | $85,000 |
+| Board power | 700 W | 700 W | 1,000 W | 1,200 W |
+| Traded now | $3.04 | $6.76 | $9.18 | $10.99 |
+| Production cost | $1.68 | $1.87 | $3.18 | $3.85 |
+| Rent multiple vs H100 | 1.00 | 1.99 | 1.59 | 1.57 |
+| **Traded decay to Dec-28** | −25%/yr | −23%/yr | −28%/yr | −16%/yr |
+| Model decay | −7%/yr | −7%/yr | −7%/yr | −7%/yr |
+| Step-down this implies | ≥0.50 | 0.48 | ≥0.50 | 0.35 |
+| Capex this implies | $35k (identity) | $88k | $118k | $142k |
+
+Only capex and board power vary by chip; cost of capital, PUE, power price,
+O&M and utilisation belong to the operator rather than to the silicon. Both
+per-chip inputs are **judgement** — no public invoice pins a 2026 B300 — which
+is why the table reports what the traded curve implies they would have to be
+rather than asserting a figure, and why the H100 column reproduces its own
+input exactly.
+
+Two readings, and the second is the one to take to a desk:
+
+1. The model gives every generation the same decay rate by construction, and
+   the market gives them four different ones. The step-down needed to reconcile
+   them sits at or beyond the top of that parameter's plausible range, so the
+   missing channel is not obsolescence — it is that a generation's scarcity
+   *rent* decays as the frontier takes the marginal workload.
+2. Either frontier silicon costs well above these assumptions, or it earns
+   materially more rent over cost than a legacy part does. The market cannot
+   separate those two; a quote sheet can.
+
+### Reading the parameters back off those prices
+
+The table above is the null -- every generation given the same decay -- and
+that view stays in the app precisely so the independent test is not spent.
+Beside it sits the inverse problem: what would the parameters have to be for
+this model to have printed those thirty-two prices?
+
+Four market-wide parameters are searched. Per generation there are two more, a
+level `k_c` and an **own obsolescence** `d_c`, both linear in logs and both
+profiled out in closed form rather than searched. Nothing ties the four `d_c`
+together: generations retire at different speeds, and that is the reason four
+contracts trade. Each contract is weighted by the spread between its bid-side
+and ask-side integrated ladder -- the width the market puts on its own number.
+
+| Parameter | Prior (= the slider) | Prior ± | Market-implied | Posterior ± |
+|---|---|---|---|---|
+| Demand growth, initial | 0.420 /yr | 0.150 | **0.677** | 0.060 |
+| Growth decay half-life | 2.00 yr | 1.000 | **0.25** (pinned low) | 0.045 |
+| Investment response | 1.40× | 1.000 | 0.578 | 0.413 |
+| Scarcity convexity | 1.60 | 0.500 | 1.71 | 0.469 |
+
+| Per generation | H100 | H200 | B200 | B300 |
+|---|---|---|---|---|
+| Own obsolescence | +1.8%/yr | +4.5%/yr | **+18.3%/yr** | −0.7%/yr |
+| Model decay, fitted | −20%/yr | −22%/yr | −32%/yr | −18%/yr |
+| Traded decay | −25%/yr | −23%/yr | −28%/yr | −16%/yr |
+| Worst single contract | 9.8% | 2.2% | 6.1% | 3.3% |
+
+The ordering of the own-obsolescence rates is economically the right way round
+and was not imposed: the B200 has a direct successor shipping and sheds the
+marginal workload fastest, while the B300 is the frontier and nothing displaces
+it inside the traded horizon.
+
+The residual decomposes, and the decomposition is the useful part:
+
+| Across the 32 contracts | |
+|---|---|
+| Uncalibrated, as the null draws it | 11.9% |
+| Free level and decay per generation, no cycle at all | 5.0% |
+| Shared cycle on the sliders, decays free | 5.1% |
+| Everything fitted | **3.1%** |
+
+That is about 2.1× the quoted bid-ask, so close but not inside the book. Most
+of the gap is per-generation obsolescence; the shared cycle is worth a further
+two points on top of a free line per contract, which is what says the structure
+is doing work rather than decorating.
+
+**One parameter is given up to buy that freedom.** Market-wide cost deflation
+is a decay common to all four generations, and four free per-generation decays
+absorb a common decay exactly, so it is removed from the search and stays on
+its slider at the published figure rather than being fitted and reported as
+though it had been measured. That is the right way round: deflation has a clean
+external measurement -- performance per dollar, published -- and
+per-generation obsolescence has none at all. The same argument retires the
+shared generational step-down from the search: it is the same common tilt, and
+only the quoted *distribution*, not the median, could separate it.
+
+Two further disciplines, both reported on screen:
+
+1. **The prior widths above are the evidence tiers, written as numbers**, and
+   the objective is the posterior mode under them. The posterior column is the
+   honest summary: demand growth and the growth half-life were pinned by the
+   curve; the scarcity convexity came back nearly the width of its prior and
+   should be read as an assumption that survived rather than a measurement.
+2. **A held-out contract.** The structural model spends twelve parameters
+   against the no-cycle benchmark's eight, so in-sample it must win. Dropping
+   each generation's December-28 contract, refitting both and predicting it
+   gives **17.5% against 19.5%**.
+
+The half-life pinning at the bottom of its declared range is a result, not a
+bug, and is reported as pinned rather than papered over by widening the range.
+Either the range is wrong, or the front months carry a scarcity premium the
+supply curve cannot reach and the fit is bending the only parameter that can
+reach it. Separating those needs the distribution fit above.
+
+The traded side is drawn as a term structure rather than a scatter: a
+shape-preserving cubic (PCHIP) through the ladder medians, in logs. A natural
+cubic overshoots below $2 between the H100's last two non-monotone rungs,
+inventing a dip the market never quoted; PCHIP hits every quoted point and
+cannot leave their hull. It is a reading aid only -- the fit consumes the
+points themselves, with their own weights.
+
+
 ## Reproducing this
 
 ```bash
 ./run.sh                 # dashboard on :8050
-python -m unittest discover -s tests   # 55 invariant tests
+python -m unittest discover -s tests -t .   # 70 invariant tests
 ```
 
 The fitted and derived numbers are solved, not typed. `scarcity_alpha` comes

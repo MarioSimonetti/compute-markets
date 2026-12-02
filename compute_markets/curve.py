@@ -144,25 +144,53 @@ def build(paths: np.ndarray, years: np.ndarray, ci: CostInputs,
     }
 
 
+def window_weights(years: np.ndarray, t1: float, t2: float) -> np.ndarray:
+    r"""Node weights that average a time series over a delivery window.
+
+    The window average is a **linear functional** of whatever lives on the time
+    grid, so it is worth having once as a weight vector rather than three times
+    as three loops:
+
+    .. math:: \frac{1}{T_2-T_1}\int_{T_1}^{T_2} x(u)\,du = w^{\top}x
+
+    The same vector then prices the strip off the forward curve
+    (:func:`strip_price`) and averages six thousand Monte Carlo paths over a
+    calendar month with one matrix product -- and, because it is one
+    implementation, the two cannot drift apart.
+
+    The weights come from the trapezoid rule on a resampled sub-grid, pushed
+    back onto the nodes through the same linear interpolation ``np.interp``
+    would use.  Integrating over whichever nodes happen to fall inside the
+    window instead makes the average a step function of :math:`T_1`, which
+    looks like a model error to anyone dragging a delivery window and is in
+    fact a quadrature artefact.
+    """
+    years = np.asarray(years, dtype=float)
+    n = len(years)
+    w = np.zeros(n)
+    grid = np.linspace(t1, t2, 97) if t2 > t1 else np.array([t1])
+    tw = np.full(len(grid), 1.0 / max(len(grid) - 1, 1))
+    if len(grid) > 1:
+        tw[0] *= 0.5
+        tw[-1] *= 0.5
+    else:
+        tw[0] = 1.0
+    j = np.clip(np.searchsorted(years, grid), 1, n - 1)
+    lo, hi = years[j - 1], years[j]
+    frac = np.clip((grid - lo) / np.maximum(hi - lo, 1e-12), 0.0, 1.0)
+    np.add.at(w, j - 1, tw * (1.0 - frac))
+    np.add.at(w, j, tw * frac)
+    return w
+
+
 def strip_price(years: np.ndarray, forward: np.ndarray,
                 t1: float, t2: float) -> float:
     r"""Average forward over a delivery window -- the actually tradeable price.
 
     .. math:: F^{[T_1,T_2]} = \frac{1}{T_2-T_1}\int_{T_1}^{T_2} F(0,u)\,du
-
-    Integrated with the trapezoid rule on a resampled sub-grid so the answer
-    does not jump as the window edges cross a monthly node.  A Riemann sum over
-    whichever nodes happen to fall inside the window makes the strip price a
-    step function of :math:`T_1`, which looks like a model error to anyone
-    dragging the delivery window and is in fact just a quadrature artefact.
     """
-    years = np.asarray(years, dtype=float)
-    forward = np.asarray(forward, dtype=float)
-    if t2 <= t1:
-        return float(np.interp(t1, years, forward))
-    grid = np.linspace(t1, t2, 97)
-    vals = np.interp(grid, years, forward)
-    return float(np.trapezoid(vals, grid) / (t2 - t1))
+    return float(np.asarray(forward, dtype=float)
+                 @ window_weights(years, float(t1), float(t2)))
 
 
 def strip_curve(years: np.ndarray, forward: np.ndarray,

@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 .venv/
 .DS_Store
+node_modules/
+web/dist/
+*.tsbuildinfo

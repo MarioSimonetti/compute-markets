@@ -1,10 +1,14 @@
 # Talking points, model by model
 
+The long reference. For the 40-minute call itself use
+**[talk-track.md](talk-track.md)**, which is the script; this file is what to
+read beforehand and what to open if a question goes deeper than the script.
+
 Prep notes for driving the dashboard live. Each section gives the one-sentence
 claim, the equation to point at, the **parameter → effect** levers to
 demonstrate on screen, and the objection to expect.
 
-A general move that works on every tab: *state the assumption, show the slider
+A general move that works on every screen: *state the assumption, show the slider
 that encodes it, move it, and say what would make you change it.*
 
 ---
@@ -23,7 +27,7 @@ $$\mathrm{LCOC} = \frac{C_{\mathrm{gpu}}\mathrm{CRF}(r,L)}{8760u}
 **Levers.**
 - `utilisation` ↓ → every term except energy scales as $1/u$. Halve it and the
   fixed stack exactly doubles. **This is the most violent input in the model**
-  and the reason the self-build ceiling on the curve tab sits where it does.
+  and the reason the self-build ceiling on the forward-curve screen sits where it does.
 - `wacc` ↑ → capital recovery factor rises; at a 4-year life, capital is ~76% of
   the stack, so financing cost is nearly a pure multiplier on the floor.
 - `power_price` ↑ → energy is only ~4% of cost at $60/MWh. **Say this out loud**:
@@ -63,7 +67,7 @@ $$m(u) = 1 + \alpha\left(\frac{\max(u-u^*,0)}{\max(1-u,\epsilon)}\right)^{\beta}
   calibrated conclusion that reverses the uncalibrated one, and the slider is
   how you show it.**
 - `demand_growth_halflife` → the single most consequential assumption on the
-  tab. Hold 45% growth flat and the fleet saturates, utilisation pins at the cap
+  supply side. Hold 45% growth flat and the fleet saturates, utilisation pins at the cap
   and the curve never comes back. Adoption decelerating is what makes the model
   well behaved, and it is also what the market disagrees about most.
 
@@ -85,7 +89,7 @@ $$d\ln S_t = \kappa(\ln\theta_t - \ln S_t)dt + \sigma dW_t
 
 **Levers.**
 - `kappa` → half-life. At 1.4/yr that is 5.9 months, which is why the *credit*
-  tab marks the remaining strip off the conditional forward and not off spot: a
+  panel marks the remaining strip off the conditional forward and not off spot: a
   dislocation has largely decayed by the time a 2-year strip delivers.
 - `jump_intensity` → fattens the tail without moving the variance much. This is
   why the quote charges **CVaR, not VaR**: a quantile says where the tail starts
@@ -212,7 +216,7 @@ $$\mathrm{CVA} = (1-R)\mathbb{E}\left[\sum_k e^{-rt_k}(V_{t_k})^+
   assumption.** At default $b = 1.5$ the pathwise charge is **1.75× ** the
   independence approximation. Averaging exposure and default probability
   separately discards the covariance term, and on this book that is not small.
-- `direction` (via the quote tab) → selling is wrong-way, buying is
+- `direction` (via the quote screen) → selling is wrong-way, buying is
   **right-way**. Same counterparty, same notional, materially different charge.
   **This is why the bid-offer is asymmetric** — a symmetric quote around mid
   would be systematically mispriced on one side.
@@ -303,6 +307,168 @@ parameters cannot express that.
 
 ---
 
+## 9. The one observable (`implied.py`)
+
+**Claim.** The premise — no observable forward market — is *almost* true. There
+are traded ladders of "monthly average above $k" digitals on published GPU
+rental indices, and a ladder of digitals is a distribution:
+
+$$\mathbb{E}[X] = \int_0^\infty S(k)\,dk, \qquad q_\alpha = S^{-1}(1-\alpha)$$
+
+**What it is comparable to.** A prediction-market price carries essentially no
+systematic risk premium — idiosyncratic payoff, both sides fully collateralised,
+zero fees — so it is comparable to the **physical** distribution, not to the
+forward. The distance down to the forward is the premium being charged:
+$\lambda_{\text{implied}} = \ln(\mathbb{E}^{\text{mkt}}[X]/F)/v$.
+
+**The three readings.**
+- **Front month agrees to 0.4%** ($3.04 market median vs $3.03 model, December
+  2026). Structural stack validated against a traded price on a different
+  index; also an upper bound on the index basis.
+- **Implied one-year dispersion 0.79 vs 0.31 modelled.** Longshot bias explains
+  part of it; the rest is the tail a log-uniform prior cannot express. The
+  reserve is a floor.
+- **Implied decay −25%/yr for H100 vs −7%/yr modelled**, and −16% to −28% across
+  four generations. The obsolescence channel is too weak, and the cross-section
+  is where to re-estimate it.
+
+**Estimator, and why it is built this way.** Nonparametric over the quoted
+rungs — a trapezoid on the survival function — with a fitted lognormal used
+*only* outside them, and the panel reports the share of the mean that rests on
+that fit (2% on the front month, 27% on the two-year one). Quantiles are
+interpolated in probit space, so they are monotone by construction and degrade
+to the fitted lognormal rather than running off the end of the ladder. The
+probit fit is weighted by $\sqrt{S(1-S)}$: a penny of quote error moves the
+probit of a 1% rung by half a sigma and that of a 50% rung by two hundredths,
+so an unweighted fit is driven by the least informative rungs.
+
+**Expect.** "Why not calibrate to it?" I do — in a mode that sits beside the
+uncalibrated view rather than replacing it (§10). Calibrating *silently* is
+what would destroy the only independent test; calibrating explicitly, with the
+before and the after on the same axes and the posterior widths printed, spends
+nothing. A prediction-market measure is still not the measure a book is marked
+in, which is why the defaults stay bottom-up.
+
+**The cross-section.** The ladders price four generations separately, so the
+stack is re-solved per chip under one restriction: the scarcity cycle is
+shared, cost and obsolescence are not. Each chip's clearing path is
+$\theta_c(t) = \mathrm{LCOC}_c(t) m(t)\kappa_c e^{-\delta_c t}$, with
+$\kappa_c$ the rent multiple relative to the H100 (1.00 / 1.99 / 1.59 / 1.57)
+and $\delta_c$ that generation's own obsolescence. Set every $\delta_c$ to
+zero — the null this view draws — and the log shape is identical across chips,
+so **the four curves come out parallel**, and there is a test asserting they
+do. The market prices −16% to −28% a year. Reconciling that with a *single
+shared* step-down would need 0.35–0.50 against 0.15 assumed, which pegs the
+parameter's range: the wrong instrument, and the clue that the missing channel
+is per generation rather than market-wide. Inverting the other way: for the newer parts to earn the H100's rent over
+cost they would have had to cost $88k / $118k / $142k against $40k / $70k /
+$85k assumed — a question for a desk with a quote sheet, not for the model.
+
+**Drawing the traded side.** Eight months per generation are a term structure,
+so they are interpolated with a shape-preserving cubic (PCHIP) on log price
+rather than left as a scatter. Not a natural cubic: the H100 rungs are not
+monotone (2.74, 2.92, 1.86) and a natural spline dips below $2 between the last
+two, inventing a quote the market never made. PCHIP hits every point and cannot
+leave their hull. It is a reading aid — the fit consumes the points themselves,
+with their own bid-ask weights, and never sees the interpolant.
+
+**Expect.** "Is it real liquidity?" $2.5M resting across eight H100 months,
+cent-wide books, $6.5M traded. Thin, and the far months are thinner. The
+snapshot is dated and committed, so every number on screen traces to a file.
+
+---
+
+## 10. The curve, read backwards (`calibrate.py`)
+
+**Claim.** Thirty-two traded contracts are enough to invert the model: *what
+would the parameters have to be for this stack to have printed those prices?*
+The answer turns a quote into an opinion, which is the only form a view can be
+traded in.
+
+**The model it fits.** Section 9's restriction, with the per-generation
+channel the null showed was missing:
+
+$$\theta_c(t) = \mathrm{LCOC}_c(t)\, m(t)\, \kappa_c\, e^{-\delta_c t}$$
+
+$\delta_c$ is that generation's **own obsolescence**: the decline in its
+clearing price beyond what the shared cost floor and the shared scarcity cycle
+already explain. Nothing ties the four together, and nothing should — a
+generation with a successor shipping sheds the marginal workload and the
+frontier part does not, which is the reason four contracts trade rather than
+one.
+
+**The identification price, paid explicitly.** A decay common to every
+generation *is* cost deflation, and four free $\delta_c$ absorb a common decay
+exactly, so $\gamma$ and $\{\delta_c\}$ cannot both be identified from these
+prices. $\gamma$ is therefore removed from the search and left at its published
+value rather than fitted and reported as though it had been measured. That is
+the right way round: deflation has a clean external measurement and
+per-generation obsolescence has none at all. By the same argument the shared
+generational step-down stays out too — the same common tilt, and only the
+quoted distribution could separate it from deflation.
+
+**The objective.** Penalised weighted least squares in logs — the posterior
+mode under independent Gaussian priors:
+
+$$\chi^2 = \sum_i \left(\frac{\ln \hat m_i - \ln m_i^{\text{mkt}}}{\sigma_i}\right)^2
++ \omega \sum_j \left(\frac{p_j - \mu_j}{\tau_j}\right)^2$$
+
+$\sigma_i$ is half the log gap between the bid-side and ask-side integrated
+ladder — the width the market puts on its own number — so a contract quoted to
+a cent outvotes one quoted to fifty. $\mu_j$ is **whatever is on the slider**,
+not a library default, so the fit always answers the question on screen.
+$\tau_j$ is the evidence tier written as a number. The statistic matched is the
+*median* on both sides: the mean would drag the risk premium into a comparison
+that is supposed to be about the physical distribution.
+
+**Separable least squares.** Both per-generation parameters are linear in logs
+— $\ln\kappa_c$ is a constant on $\ln\theta$, $-\delta_c t$ is a ramp — so
+conditional on the four shared parameters they are an ordinary WLS and are
+removed by a projection built once. The search is four-dimensional, never
+twelve. The ramp column is *not* $t$ but $At$, the reversion operator applied
+to $t$, so the profiled $\delta_c$ is exactly the parameter that would have
+gone into $\theta$ before simulating rather than an approximation of it. Every
+searched parameter is therefore pure *curvature*: anything whose effect on a
+log price is a straight line is absorbed by the $\delta_c$ and is not asked
+about.
+
+**Why it runs in half a second.** Writing the exact OU recursion out,
+$x_t = \rho x_{t-1} + (1-\rho)\ln\theta_t + \varepsilon_t$, the solution
+separates into $A\ln\theta$ plus an accumulated noise term that does not
+involve $\theta$ at all. So the Monte Carlo block is simulated **once**, each
+contract reduces to one constant $c_i = \ln\mathrm{median}_p\sum_t w_{it}
+e^{e_{pt}}$, and every later evaluation is a mat-vec. A test asserts the
+decomposition reproduces `spot.simulate` to 1e-12 and the window reduction to
+two parts in ten thousand. The equilibrium underneath stays an exact bisection,
+batched across a two-hundred-candidate population, so a cross-entropy search of
+~2,000 evaluations costs about what one sequential simplex step used to.
+
+**What it finds.** 3.1% from the traded term structures against 11.9%
+uncalibrated. Demand growth 68%/yr halving every 3 months, against 42% halving
+every 2 years. Investment response 0.58 against 1.4. Own obsolescence of +1.8 /
++4.5 / +18.3 / −0.7 %/yr across H100 / H200 / B200 / B300 — the generation with
+a successor already shipping decaying fastest and the frontier part barely at
+all, which is the right ordering and was not imposed. The residual decomposes:
+11.9% uncalibrated, 5.0% with a free level and decay per generation and no
+cycle at all, 3.1% with everything fitted. Most of the gap is per-generation
+obsolescence; the shared cycle is worth the last two points.
+
+**What it does not claim.** The posterior widths are printed beside the prior
+widths, and the scarcity convexity comes back nearly as wide as it went in — so
+it is an assumption that survived rather than a measurement. The growth
+half-life pins at the bottom of its range and is reported as pinned rather than
+hidden by widening the range.
+
+**Expect.** "Isn't twelve parameters against thirty-two prices just an
+interpolation?" Three answers on screen: four of the twelve are searched and
+the rest are profiled; every searched one carries a prior and a reported
+posterior; and each generation's December-28 contract is held out, both models
+refitted, and both made to predict it — 17.5% for the structural model against
+19.5% for the same levels and slopes with the shared cycle deleted, eight
+parameters and no economics in them.
+
+---
+
 ## Engineering points, if asked
 
 - **Common random numbers everywhere.** Variates cached by `(shape, seed,
@@ -336,7 +502,7 @@ Three things from it are worth having ready:
    so the structural clearing price reproduces Silicon Data's H100 index at
    $3.05 on 30 November 2026. Everything upstream of it is bottom-up. If asked
    "did you just curve-fit this?", that is the answer: one degree of freedom,
-   on one observable, and it is labelled on the tab.
+   on one observable, and it is labelled on the control.
 2. **Demand growth is an equilibrium restriction, not a view.** Published
    forecasts span 2.4× to 30× a year, so none is used. Net supply growth is
    6.5/11.0 − 0.18 = 0.41/yr and the index has been range-bound for two and a
