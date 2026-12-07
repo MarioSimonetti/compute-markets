@@ -48,7 +48,7 @@ export function MonteCarlo({ vals }: { vals: Vals }) {
   return (
     <>
       <Lede title="Geometric Brownian motion, simulated — and checked against its closed form."
-        tag="screen 1 · standalone model">
+        tag="standalone model">
         dS = μS dt + σS dW. The simulator is only trusted because every
         statistic it estimates also has an exact answer, so the table below the
         chart reports each gap in <b>Monte Carlo standard errors</b>. This

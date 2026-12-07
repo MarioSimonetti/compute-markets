@@ -1,13 +1,15 @@
-/* Shell: four screens, one shared parameter vector.
+/* Shell: four pricing screens, plus the cover-letter annex and a standalone
+ * Monte Carlo exhibit, on one shared parameter vector.  "Screen N" counts the
+ * pricing screens, which are keys 3-6.
  *
  * The parameter vector lives here and is posted whole to whichever endpoints
- * the visible screen needs, so moving the accelerator-capex slider on screen 1
+ * the visible screen needs, so moving the accelerator-capex slider on screen 1 (key 3)
  * changes the cost floor, the clearing price, the forward curve, the swing
  * value, the CVA and the quoted spread -- because they are all downstream of
  * that one number.  Being able to walk that chain live, in one direction, is
  * the point of the whole thing.
  *
- * Keyboard: 1-5 switch screens, P opens every parameter, R resets to the
+ * Keyboard: 1-6 switch screens, P opens every parameter, R resets to the
  * calibrated set.  On a shared screen that is faster than hunting for a tab.
  */
 
@@ -21,13 +23,15 @@ import { Curve } from "./views/Curve";
 import { Quote } from "./views/Quote";
 import { Risk } from "./views/Risk";
 import { MonteCarlo } from "./views/MonteCarlo";
+import { Annex } from "./views/Annex";
 
 const VIEWS = [
-  { id: "mc", label: "Monte Carlo", key: "1" },
-  { id: "thesis", label: "Thesis", key: "2" },
-  { id: "curve", label: "Forward curve", key: "3" },
-  { id: "quote", label: "Reservation quote", key: "4" },
-  { id: "risk", label: "Model risk", key: "5" },
+  { id: "annex", label: "Annex", key: "1" },
+  { id: "mc", label: "Monte Carlo", key: "2" },
+  { id: "thesis", label: "Thesis", key: "3" },
+  { id: "curve", label: "Forward curve", key: "4" },
+  { id: "quote", label: "Reservation quote", key: "5" },
+  { id: "risk", label: "Model risk", key: "6" },
 ] as const;
 
 type ViewId = (typeof VIEWS)[number]["id"];
@@ -38,11 +42,13 @@ const RAIL_ORDER: Record<ViewId, string[]> = {
   quote: ["Delivery window", "Quote policy", "Credit", "Structured deal"],
   risk: ["Model risk", "Supply & demand", "Quote policy"],
   mc: ["GBM model", "Simulation"],
+  annex: ["Full-cost anchor", "Cash cost", "Two-factor dynamics",
+          "Obsolescence", "Calibration"],
 };
 
 function fromHash(): ViewId {
   const h = location.hash.replace("#", "");
-  return (VIEWS.find((v) => v.id === h)?.id ?? "mc") as ViewId;
+  return (VIEWS.find((v) => v.id === h)?.id ?? "annex") as ViewId;
 }
 
 export default function App() {
@@ -156,6 +162,7 @@ export default function App() {
             {view === "quote" && <Quote vals={vals} />}
             {view === "risk" && <Risk vals={vals} />}
             {view === "mc" && <MonteCarlo vals={vals} />}
+            {view === "annex" && <Annex vals={vals} />}
           </main>
         </div>
       )}

@@ -38,6 +38,7 @@ from pathlib import Path
 import numpy as np
 from flask import Flask, jsonify, request, send_from_directory
 
+from compute_markets import annex as AX
 from compute_markets import calibrate as CA
 from compute_markets import chips as CH
 from compute_markets import credit as CR
@@ -470,6 +471,90 @@ def mc_view(s0: float, mu: float, sigma: float, horizon: float, n_steps: int,
     }
 
 
+@lru_cache(maxsize=8)
+def annex_view(key: tuple) -> dict:
+    """The annex model end to end; memoised, since it is a pure function of
+    the parameter vector and the heavy parts are two Monte Carlos."""
+    g = dict(key)
+    fc = AX.FullCost(g["capex"], g["life"], g["wacc"], g["util"],
+                     g["power_kw"], g["pue"], g["p_elec"], g["c_op"])
+    an = AX.anchors(fc)
+    cap = AX.parity_cap(g["s_next"], g["perf_ratio"], g["c_switch"])
+
+    m = AX.TwoFactor(g["kappa"], g["sigma_chi"], g["mu_xi"], g["sigma_xi"],
+                     g["rho"], g["delta"], g["lam"], g["jump"])
+    rp = AX.RiskPrices(g["lam_chi"], g["lam_xi"], g["lam_q"])
+    chi0 = g["chi0"]
+    xi0 = math.log(g["spot"]) - chi0
+    horizon, seed = g["horizon"], int(g["seed"])
+    n_steps = max(int(round(horizon * AX.MONTHS)), 2)
+
+    # --- Figure 1: synthetic history and the projection fan ----------------
+    run = AX.Run(horizon, n_steps, int(g["n_paths"]), seed)
+    sim = AX.simulate(m, rp, chi0, xi0, run, "P")
+    paths, t = sim["s"], sim["t"]
+    qs = np.percentile(paths, [5, 25, 50, 75, 95], axis=0)
+    hist_n = max(int(round(g["hist"] * AX.MONTHS)), 2)
+    hy = AX.synthetic_history(m, g["spot"], chi0, g["hist"], hist_n, seed)
+
+    # --- Figure 2: the curve, its posterior band, and the indications ------
+    grid = np.linspace(0.0, horizon, n_steps + 1)
+    y_tau, y, y_sd = AX.indications(m, rp, chi0, xi0, int(g["n_ind"]),
+                                    horizon, seed)
+    post = AX.posterior(m, rp, chi0, xi0, grid, int(g["n_post"]),
+                        g["prior_width"], y_tau, y, y_sd, seed)
+    curve = AX.forward(m, rp, chi0, xi0, grid)
+
+    # The same band with no indications, to show what the quotes bought.
+    prior = AX.posterior(m, rp, chi0, xi0, grid, int(g["n_post"]),
+                         g["prior_width"], *AX.indications(m, rp, chi0, xi0, 0,
+                                                           horizon, seed), seed)
+
+    # --- (10) the reservation quote ----------------------------------------
+    res = AX.reservation(m, rp, chi0, xi0, g["t1"], g["t2"], g["gamma"],
+                         g["alpha"], post, int(g["n_paths"]), seed + 1)
+
+    # --- (11) CVA against the wrong-way correlation ------------------------
+    k_strike = AX.strip(m, rp, chi0, xi0, g["cva_mat"] - 0.25, g["cva_mat"])
+    rhos = np.linspace(0.4, -0.8, 13)
+    sweep = AX.cva_sweep(m, rp, chi0, xi0, k_strike, g["cva_mat"],
+                         g["recovery"], g["h0"], g["kappa_h"], g["sigma_h"],
+                         g["disc"], max(int(g["n_paths"]) // 2, 1000),
+                         seed + 2, rhos)
+    cva_now = AX.cva(m, rp, chi0, xi0, k_strike, g["cva_mat"], g["recovery"],
+                     g["h0"], g["kappa_h"], g["sigma_h"], g["rho_hs"],
+                     g["disc"], max(int(g["n_paths"]) // 2, 1000), seed + 2)
+    bp = sweep / k_strike * 1e4
+
+    return {
+        "anchor": {k: f(v) for k, v in an.items()},
+        "parity_cap": f(cap), "spot": f(g["spot"]),
+        "t": a(t), "fan": {"p05": a(qs[0]), "p25": a(qs[1]), "p50": a(qs[2]),
+                           "p75": a(qs[3]), "p95": a(qs[4])},
+        "sample": [a(p_) for p_ in paths[:AX.SAMPLE_PATHS]],
+        "hist_t": a(hy["t"]), "hist_s": a(hy["s"]),
+        "tau": a(grid), "curve": a(curve),
+        "post": {"median": a(post["median"]), "lo": a(post["lo"]),
+                 "hi": a(post["hi"])},
+        "prior": {"lo": a(prior["lo"]), "hi": a(prior["hi"])},
+        "ess": f(post["ess"]), "n_post": int(g["n_post"]),
+        "ind": {"tau": a(y_tau), "price": a(np.exp(y)),
+                "lo": a(np.exp(y - 2 * y_sd)), "hi": a(np.exp(y + 2 * y_sd))},
+        "band_1y": f(_width(post, grid, 1.0)),
+        "prior_1y": f(_width(prior, grid, 1.0)),
+        "quote": {k: f(v) for k, v in res.items()},
+        "cva": {"rho": a(-rhos), "bp": a(bp), "now_bp": f(cva_now / k_strike * 1e4),
+                "strike": f(k_strike), "lift": f(bp[-1] / bp[0] - 1.0)},
+    }
+
+
+def _width(post: dict, grid: np.ndarray, at: float) -> float:
+    """Relative 5-95% band width at one tenor -- the headline of (9)."""
+    i = int(np.argmin(np.abs(grid - at)))
+    return float((post["hi"][i] - post["lo"][i]) / post["median"][i]) \
+        if post["median"][i] > 0 else 0.0
+
+
 # ---------------------------------------------------------------- the routes
 def create_app() -> Flask:
     app = Flask(__name__, static_folder=None)
@@ -829,6 +914,16 @@ def create_app() -> Flask:
             out = dict(mc_view(g["s0"], g["mu"], g["sigma"], g["horizon"],
                                int(g["n_steps"]), int(g["n_paths"]),
                                int(g["seed"])))
+        out["ms"] = round(tm.ms, 1)
+        return jsonify(out)
+
+    # ----------------------------------------------------------------- annex
+    @app.post("/api/annex")
+    def annex():
+        """The cover-letter annex: anchors, dynamics, curve, quote, CVA."""
+        with Timer() as tm:
+            g = P.group(vals(), "annex")
+            out = dict(annex_view(tuple(sorted(g.items()))))
         out["ms"] = round(tm.ms, 1)
         return jsonify(out)
 

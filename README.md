@@ -45,34 +45,44 @@ What replaces it is production economics, in one direction:
 | Cross-section | `chips.py` | Four generations, four obsolescence rates, one cycle |
 | Calibration | `calibrate.py` | The parameters the traded curve implies, and what it pinned |
 | Monte Carlo | `montecarlo.py` | Standalone GBM simulated and checked against its closed form |
+| Annex | `annex.py` | The cover-letter framework, standalone: anchors, Schwartz-Smith with obsolescence, Bayesian curve, decomposed quote, wrong-way CVA |
 
 Nothing downstream invents a price level that the layer above it cannot account
 for. That constraint is the whole design.
 
-## Five screens
+## Six screens
 
 The dashboard is built to be *presented*, not browsed: one claim per screen, one
 slider per claim, and the objections collapsed under each panel rather than
 printed over it.
 
-1. **Monte Carlo** — a standalone modelling exhibit, independent of the pricing
+1. **Annex** — the framework proposed in the application letter, productionised and
+   standing on its own: the full-cost anchor and cash-cost floor of equation (1), the
+   performance-parity cap, Schwartz-Smith dynamics times an explicit obsolescence
+   factor, the closed-form forward with a Bayesian band in which *structure is the
+   prior and the market is the likelihood*, a reservation quote whose width splits
+   into unhedgeable risk and model ignorance, and the wrong-way CVA. Illustrative
+   parameters and synthetic evidence throughout; its inputs (`annex.*`) are read by
+   nothing else.
+2. **Monte Carlo** — a standalone modelling exhibit, independent of the pricing
    stack: geometric Brownian motion simulated by exact log-steps, a table that
    puts each Monte Carlo statistic beside its closed-form lognormal value and
    reports the gap in standard errors, then the equations with a bullet for
    every parameter (role, what it measures, effect of raising or lowering it),
    the assumptions and the pitfalls. Its seven inputs (`mc.*`) are read by
    nothing else.
-2. **Thesis** — what a $3.05 GPU-hour is made of, the chain from invoice line to
+3. **Thesis** — what a $3.05 GPU-hour is made of, the chain from invoice line to
    quote, and the one comparative static that beats any demand forecast.
-3. **Forward curve** — expectation, Sharpe-scaled risk premium, and the two
+4. **Forward curve** — expectation, Sharpe-scaled risk premium, and the two
    production bounds that replace the arbitrage band.
-4. **Reservation quote** — the waterfall from mid to bid and offer, wrong-way
+5. **Reservation quote** — the waterfall from mid to bid and offer, wrong-way
    credit, size, and why the deals actually negotiated are swing options.
-5. **Model risk** — the variance budget, what drives it, and the reserve that
+6. **Model risk** — the variance budget, what drives it, and the reserve that
    falls out of it.
 
-`1`–`5` switch screens, `P` opens all 82 parameters, `R` resets to the
-calibrated set. Each screen has its own URL (`#mc`, `#thesis`, `#curve`, `#quote`, `#risk`); the app opens on `#mc`.
+`1`–`6` switch screens, `P` opens all 124 parameters, `R` resets to the
+calibrated set. Each screen has its own URL (`#annex`, `#mc`, `#thesis`, `#curve`,
+`#quote`, `#risk`); the app opens on `#annex`.
 
 ## An observable, after all
 

@@ -103,6 +103,16 @@ const HINTS: Record<string, string> = {
   "GBM model": "Textbook dS = μS dt + σS dW; independent of the pricing model.",
   "Simulation": "Sample size, resolution and seed -- sampling error, not model error.",
   "Spot dynamics": "Reversion is to the structural path, not to a constant.",
+  "Full-cost anchor": "Equation (1): where new supply gets built.",
+  "Cash cost": "The floor -- sunk capex does not enter it.",
+  "Two-factor dynamics": "Schwartz-Smith: a transient factor and a drifting level.",
+  "Obsolescence": "Modelled explicitly, not absorbed into a vol number.",
+  "Calibration": "Structure is the prior, the market is the likelihood.",
+  "Parity cap": "A buyer will not overpay per unit of work.",
+  "Risk prices": "The measure change in (7).",
+  "Annex quote": "Equation (10): unhedgeable risk plus model ignorance.",
+  "Annex credit": "Negative correlation IS the wrong-way case.",
+  "Annex simulation": "Sampling error, not model error.",
 };
 
 /** The rail for one screen: whichever parameters claim it as their home. */

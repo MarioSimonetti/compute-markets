@@ -249,6 +249,37 @@ export interface MonteCarlo {
   seed: number;
 }
 
+export interface Annex {
+  ms: number;
+  anchor: { annuity: number; recovery: number; cash: number; full_cost: number; energy: number };
+  parity_cap: number;
+  spot: number;
+  /** Figure 1: projection grid, fan and a few drawn paths. */
+  t: number[];
+  fan: Record<"p05" | "p25" | "p50" | "p75" | "p95", Arr>;
+  sample: Arr[];
+  hist_t: number[];
+  hist_s: Arr;
+  /** Figure 2: the closed-form curve, its posterior, and the indications. */
+  tau: number[];
+  curve: Arr;
+  post: { median: Arr; lo: Arr; hi: Arr };
+  prior: { lo: Arr; hi: Arr };
+  ess: number;
+  n_post: number;
+  ind: { tau: number[]; price: Arr; lo: Arr; hi: Arr };
+  band_1y: number;
+  prior_1y: number;
+  /** Equation (10). */
+  quote: {
+    fair: number; risk_charge: number; model_charge: number; half_spread: number;
+    bid: number; offer: number; h_star: number; var_pi: number;
+    var_resid: number; hedge_r2: number; spread_pct: number;
+  };
+  /** Figure 3. */
+  cva: { rho: number[]; bp: Arr; now_bp: number; strike: number; lift: number };
+}
+
 export interface CrossChip {
   chip: string;
   launched: string;
