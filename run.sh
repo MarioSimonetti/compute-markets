@@ -8,7 +8,9 @@ cd "$(dirname "$0")"
 
 PY="${PYTHON:-}"
 if [[ -z "$PY" ]]; then
-  for c in "$HOME/miniconda3/envs/drw-compute/bin/python" \
+  for c in "$HOME/miniconda3/envs/compute-markets/bin/python" \
+           "$HOME/anaconda3/envs/compute-markets/bin/python" \
+           "$HOME/miniconda3/envs/drw-compute/bin/python" \
            "$HOME/anaconda3/envs/drw-compute/bin/python" \
            "./.venv/bin/python" "$(command -v python3 || true)"; do
     if [[ -x "$c" ]] && "$c" -c 'import flask, numpy, scipy' 2>/dev/null; then
@@ -20,8 +22,8 @@ fi
 if [[ -z "$PY" ]]; then
   echo "No interpreter with the dependencies installed was found." >&2
   echo "Create one with:" >&2
-  echo "  conda create -y -n drw-compute python=3.12" >&2
-  echo "  conda run -n drw-compute pip install -r requirements.txt" >&2
+  echo "  conda create -y -n compute-markets python=3.12" >&2
+  echo "  conda run -n compute-markets pip install -r requirements.txt" >&2
   exit 1
 fi
 
