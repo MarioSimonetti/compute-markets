@@ -92,8 +92,16 @@ export function XY({
   // so a chart with "$-20.00" on the axis does not run its axis title over it.
   const widest = Math.max(...ticks(lo, hi, 5).map(
     (t) => (yFmt ?? ((n: number) => String(+n.toFixed(2))))(t).length), 3);
+  // Same trick on the right as on the left: an end-of-series label is drawn
+  // outside the plot area, so the gutter has to be measured from the longest
+  // name that will actually be printed.  A fixed reserve silently truncated
+  // the longer ones ("F(0,T), closed form") against the panel edge.
+  const widestLabel = labelled.length
+    ? Math.max(...labelled.map((s) => (s.name ?? "").length)) : 0;
   const pad = {
-    t: 10, r: padRight ?? (labelled.length ? 74 : 14),
+    t: 10,
+    r: padRight ?? (labelled.length
+      ? Math.min(150, Math.round(12 + widestLabel * 6.2)) : 14),
     b: xLabel ? 32 : 20, l: padLeft ?? Math.round(20 + widest * 6.1),
   };
 
