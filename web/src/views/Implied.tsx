@@ -75,7 +75,7 @@ export function ImpliedCard({ vals }: { vals: Vals }) {
       <div style={{ height: 12 }} />
       <div className="g-7-5">
         <div>
-          <XY w={660} h={300} series={curve}
+          <XY w={660} h={216} series={curve}
             yMin={Math.max(0.6 * Math.min(...lads.map((l) => l.market.q25), 9e9), 0)}
             xLabel="Delivery month, years forward" yLabel="USD per GPU-hour"
             yFmt={(v) => money(v, 2)} xFmt={(v) => num(v, 1)}
@@ -96,7 +96,7 @@ export function ImpliedCard({ vals }: { vals: Vals }) {
                 aria-pressed={i === Math.min(pick, lads.length - 1)}>{l.label}</button>
             ))}
           </div>
-          <XY w={520} h={236} series={ladder} yMin={0} yMax={1}
+          <XY w={520} h={170} series={ladder} yMin={0} yMax={1}
             xLabel={`Strike on the ${sel?.label ?? ""} average (USD/GPU-hr)`}
             yLabel="P[average > strike]"
             yFmt={(v) => `${(100 * v).toFixed(0)}%`} xFmt={(v) => money(v, 1)}

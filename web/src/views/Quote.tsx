@@ -24,7 +24,7 @@ export function Quote({ vals }: { vals: Vals }) {
   return (
     <>
       <Lede title="A reservation quote is a waterfall from an auditable mid — six answers to “why that price?”"
-        tag="screen 3 of 4">
+        tag="reservation quote" id="sec-quote">
         Offer = strip forward + CVA + φ·CVaR<sub>α</sub> + FVA + η·√(Q/ADV) +
         z·σ<sub>θ</sub>. There is no liquid forward to hedge in — that is the
         premise of the business — so the risk charge is for capital genuinely at
@@ -53,7 +53,7 @@ export function Quote({ vals }: { vals: Vals }) {
       <div className="g-7-5">
         <Card title="Mid to offer, charge by charge" chip={<Chip ms={d?.ms} />}
           claim="each block is a separate argument, and each can be challenged on its own">
-          <Waterfall w={660} h={330} yLabel="USD per GPU-hour"
+          <Waterfall w={660} h={266} yLabel="USD per GPU-hour"
             items={[
               { label: "Strip mid", value: q?.mid ?? 0, kind: "abs" },
               ...(q?.parts ?? []).map((p) => ({
@@ -142,7 +142,7 @@ export function Quote({ vals }: { vals: Vals }) {
               s={`right-way, ${num(c?.ratio_buy, 2)}×`} color="var(--c-bid)" />
           </Stats>
           <div style={{ height: 10 }} />
-          <XY w={620} h={250} series={d ? [
+          <XY w={620} h={180} series={d ? [
             { id: "pfe975", name: "PFE 97.5%", color: "var(--c-offer)",
               x: c!.profile.dates, y: c!.profile.pfe975, width: 1.8 },
             { id: "pfe95", name: "PFE 95%", color: "var(--c-rent)",
@@ -186,7 +186,7 @@ export function Quote({ vals }: { vals: Vals }) {
         <Card title="CVA against the assumption, and the quote against size"
           claim="the elasticity nothing observable pins, swept end to end"
           chip={<Chip ms={d?.ms} />}>
-          <XY w={620} h={210} series={d ? [{
+          <XY w={620} h={151} series={d ? [{
             id: "cva", name: "Pathwise CVA", color: "var(--c-offer)", kind: "dots",
             x: c!.sweep.b, y: c!.sweep.cva, width: 2,
           }] : []}
@@ -197,7 +197,7 @@ export function Quote({ vals }: { vals: Vals }) {
             yFmt={(v) => v.toFixed(4)} xFmt={(v) => num(v, 1)}
             tipTitle={(v) => `b = ${num(v, 2)}`} />
           <div style={{ height: 12 }} />
-          <XY w={620} h={210} xLog series={d ? [
+          <XY w={620} h={151} xLog series={d ? [
             { id: "offer", name: "Offer", color: "var(--c-offer)",
               x: d.ladder.sizes, y: d.ladder.offer, width: 2 },
             { id: "bid", name: "Bid", color: "var(--c-bid)",
@@ -215,7 +215,7 @@ export function Quote({ vals }: { vals: Vals }) {
         claim="the realised strip average, path by path, with the CVaR tail shaded"
         chip={<Chip ms={d?.ms} />}>
         {d && (
-          <Hist w={1020} h={240} edges={d.pnl.hist.edges} counts={d.pnl.hist.counts}
+          <Hist w={1020} h={173} edges={d.pnl.hist.edges} counts={d.pnl.hist.counts}
             tail={{ x: d.pnl.var, label: `${pct(d.pnl.tail_pct, 1)} tail · CVaR ${money(q?.cvar_sell, 2)}` }}
             markers={[
               { x: q?.bid ?? 0, label: "bid", color: "var(--c-bid)" },
@@ -232,7 +232,7 @@ export function Quote({ vals }: { vals: Vals }) {
       </Card>
 
       <Lede title="The deals being negotiated are not forwards — they are take-or-pay with a volume band."
-        tag="structured">
+        tag="structured" id="sec-struct">
         A buyer wants the right to draw between a floor and a cap each period,
         with a contractual minimum over the whole term. That is a swing option,
         and it is the same object a gas desk has priced for thirty years. The
@@ -289,7 +289,7 @@ export function Quote({ vals }: { vals: Vals }) {
         <Card title="Every unit of flexibility granted is value handed over"
           chip={<Chip ms={s?.ms} />}
           claim="contract value, intrinsic and extrinsic against the per-period cap">
-          <XY w={660} h={290} series={s ? [
+          <XY w={660} h={209} series={s ? [
             { id: "val", name: "Contract value", color: "var(--c-forward)",
               kind: "dots", x: s.flex.q_max, y: s.flex.value, width: 2 },
             { id: "int", name: "Intrinsic", color: "var(--c-expected)",
@@ -305,7 +305,7 @@ export function Quote({ vals }: { vals: Vals }) {
             yFmt={(v) => money(v, 2)} xFmt={(v) => num(v, 1)}
             tipTitle={(v) => `q̄ = ${num(v, 2)}×`} />
           <div style={{ height: 8 }} />
-          <XY w={660} h={180} legend={false} series={s ? [{
+          <XY w={660} h={140} legend={false} series={s ? [{
             id: "pol", name: "Mean optimal draw", color: "var(--c-forward)",
             kind: "dots", x: s.decision_years, y: s.policy_mean, width: 2,
           }] : []}

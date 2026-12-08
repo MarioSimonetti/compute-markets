@@ -7,8 +7,7 @@
  */
 
 import { useEndpoint } from "../api";
-import type { Core, Implied, Sweep, Vals } from "../api";
-import { XY } from "../charts/XY";
+import type { Core, Implied, Vals } from "../api";
 import { Segmented, Tornado } from "../charts/Bars";
 import { money, num, pct } from "../charts/kit";
 import { Card, Chip, Eqn, Lede, Note, Say, Stat, Stats } from "../components/ui";
@@ -29,7 +28,6 @@ const COMPONENT: Record<string, string> = {
 
 export function Thesis({ vals }: { vals: Vals }) {
   const core = useEndpoint<Core>("/api/core", vals, 60);
-  const sweep = useEndpoint<Sweep>("/api/sweep", vals, 220);
   const mkt = useEndpoint<Implied>("/api/implied", vals, 300);
   const d = core.data;
   const h = d?.head;
@@ -37,7 +35,7 @@ export function Thesis({ vals }: { vals: Vals }) {
   return (
     <>
       <Lede title="Compute is manufactured, not stored — so the forward is a production problem, not a carry problem."
-        tag="screen 1 of 4">
+        tag="thesis" id="sec-thesis">
         An unsold GPU-hour is destroyed, not inventoried, so the cash-and-carry
         argument that pins a commodity forward to spot is unavailable. Quoting a
         compute forward as spot plus carry is not a simplification, it is a
@@ -62,13 +60,13 @@ export function Thesis({ vals }: { vals: Vals }) {
           s="market-implied, by June 2027" color="var(--c-ceiling)" />
       </Stats>
 
-      <div className="g-7-5">
+      <div className="g-6-4-3">
         <Card title="What a GPU-hour is made of" chip={<Chip ms={d?.ms} />}
           claim="55% production cost, 45% scarcity rent — and the cost half is 86% capital">
           <div style={{ fontSize: 11, color: "var(--muted)", margin: "2px 0 4px" }}>
             Spot, decomposed
           </div>
-          <Segmented segments={[
+          <Segmented barH={52} segments={[
             { name: "Cash cost", value: d?.cost.cash ?? 0, color: "var(--c-cash)" },
             { name: "Capital recovery", value: (d ? d.cost.lcoc - d.cost.cash : 0),
               color: "var(--c-cost)" },
@@ -78,7 +76,7 @@ export function Thesis({ vals }: { vals: Vals }) {
           <div style={{ fontSize: 11, color: "var(--muted)", margin: "10px 0 4px" }}>
             Levelised cost, decomposed
           </div>
-          <Segmented segments={Object.entries(d?.cost.components ?? {})
+          <Segmented barH={52} segments={Object.entries(d?.cost.components ?? {})
             .sort((a, b) => b[1] - a[1])
             .map(([name, value]) => ({ name, value, color: COMPONENT[name] ?? "var(--s1)" }))} />
           <Say>
@@ -112,47 +110,21 @@ export function Thesis({ vals }: { vals: Vals }) {
             operator's cost — a lab cannot pool demand across tenants.
           </Say>
         </Card>
+
+        <Card title="The stack, in one direction"
+          claim="nothing downstream invents a level the layer above cannot account for"
+          chip={<Chip ms={d?.ms} />}>
+          <Chain core={d} />
+          <Eqn>
+            {"LCOC\n"}
+            {"  → clearing price θ(t)\n"}
+            {"  → dlnS = κ(lnθ−lnS)dt\n"}
+            {"         + σdW + jumps\n"}
+            {"  → F(0,T) = E[S_T]·e^(−λv(T))\n"}
+            {"  → bid / offer"}
+          </Eqn>
+        </Card>
       </div>
-
-      <Card title="The stack, in one direction"
-        claim="nothing downstream invents a level the layer above it cannot account for"
-        chip={<Chip ms={d?.ms} />}>
-        <Chain core={d} />
-        <Eqn>
-          {"LCOC  →  clearing price θ(t)  →  dlnS = κ(lnθ − lnS)dt + σdW + jumps  →  F(0,T) = E[S_T]·e^(−λ·v(T))  →  bid / offer"}
-        </Eqn>
-      </Card>
-
-      <Card title="The one number that moves the curve more than any forecast"
-        claim="three-year forward against the HBM and advanced-packaging ceiling, everything else held"
-        chip={<Chip ms={sweep.data?.ms} />}>
-        <XY w={980} h={240}
-          series={[{
-            id: "f3", name: "3-year forward", color: "var(--c-forward)",
-            kind: "dots", width: 2,
-            x: (sweep.data?.rows ?? []).map((r) => r.cap),
-            y: (sweep.data?.rows ?? []).map((r) => r.f_3y),
-          }, {
-            id: "f1", name: "1-year forward", color: "var(--c-expected)",
-            kind: "dots", width: 2,
-            x: (sweep.data?.rows ?? []).map((r) => r.cap),
-            y: (sweep.data?.rows ?? []).map((r) => r.f_1y),
-          }]}
-          vLines={[{ x: sweep.data?.current_cap, label: "calibrated", color: "var(--ink-2)" }]}
-          hLines={[{ y: d?.cost.lcoc, label: "levelised cost", color: "var(--c-cost)" }]}
-          xLabel="Supply-chain ceiling on additions (M GPU/yr)"
-          yLabel="USD per GPU-hour"
-          yFmt={(v) => money(v, 2)} xFmt={(v) => num(v, 0)}
-          tipTitle={(v) => `${num(v, 0)} M GPU/yr`} />
-        <Say>
-          Hold everything else and move the ceiling alone: the three-year price
-          goes {money(sweep.data?.rows?.[1]?.f_3y, 2)} at 8 M GPU/yr to{" "}
-          {money(sweep.data?.rows?.[3]?.f_3y, 2)} at 14 and{" "}
-          {money(sweep.data?.rows?.[5]?.f_3y, 2)} at 30.{" "}
-          <b>Allocation is worth more to this curve than any demand forecast.</b>{" "}
-          That is where I would spend research effort.
-        </Say>
-      </Card>
 
     </>
   );
@@ -173,28 +145,34 @@ function Chain({ core }: { core: Core | null }) {
     { t: "Reservation quote", m: "quote.py", v: money(core?.strip.mid, 2),
       s: "strip mid", c: "var(--c-premium)" },
   ];
-  const w = 980, bw = 176, gap = (w - boxes.length * bw) / (boxes.length - 1);
+  // Stood on its end: it lives in the narrow third column now, where five
+  // boxes abreast would be 40px each. Vertical also happens to read better --
+  // the chain is a sequence of dependencies, not a timeline.
+  const w = 260, bh = 42, gap = 13;
+  const h = boxes.length * bh + (boxes.length - 1) * gap;
   return (
     <div className="chart">
-      <svg viewBox={`0 0 ${w} 84`} role="img">
+      <svg viewBox={`0 0 ${w} ${h}`} role="img">
         {boxes.map((b, i) => {
-          const x = i * (bw + gap);
+          const y = i * (bh + gap);
           return (
             <g key={b.t}>
-              <rect x={x} y={4} width={bw} height={74} rx={6}
+              <rect x={0} y={y} width={w} height={bh}
                 fill="var(--sunk)" stroke="var(--border)" />
-              <rect x={x} y={4} width={bw} height={2} fill={b.c} />
-              <text x={x + 11} y={23} fill="var(--ink)" fontSize={11.5}
-                fontFamily="var(--sans)" fontWeight={600}>{b.t}</text>
-              <text x={x + 11} y={48} fill={b.c} fontSize={17}
-                fontFamily="var(--mono)" fontWeight={600}>{b.v}</text>
-              <text x={x + 11} y={64} fill="var(--ink-2)" fontSize={10}
-                fontFamily="var(--sans)">{b.s}</text>
-              <text x={x + bw - 11} y={23} fill="var(--muted)" fontSize={9.5}
+              <rect x={0} y={y} width={2} height={bh} fill={b.c} />
+              <text x={8} y={y + 13} fill="var(--cyan)" fontSize={9}
+                fontFamily="var(--mono)" letterSpacing="0.04em">
+                {b.t.toUpperCase()}
+              </text>
+              <text x={8} y={y + 32} fill={b.c} fontSize={16}
+                fontFamily="var(--mono)">{b.v}</text>
+              <text x={w - 8} y={y + 13} fill="var(--muted)" fontSize={9}
                 fontFamily="var(--mono)" textAnchor="end">{b.m}</text>
+              <text x={w - 8} y={y + 31} fill="var(--muted)" fontSize={9}
+                fontFamily="var(--mono)" textAnchor="end">{b.s}</text>
               {i < boxes.length - 1 && (
-                <path d={`M${x + bw + 4} 41h${gap - 14}l-5 -4m5 4l-5 4`}
-                  stroke="var(--muted)" strokeWidth={1.2} fill="none" />
+                <path d={`M${w / 2} ${y + bh + 2}v${gap - 5}m-4 -4l4 4l4 -4`}
+                  stroke="var(--muted)" strokeWidth={1} fill="none" />
               )}
             </g>
           );

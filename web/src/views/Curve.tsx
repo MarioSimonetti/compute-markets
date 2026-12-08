@@ -15,6 +15,7 @@ import { money, num, pct, tenor, yr } from "../charts/kit";
 import { Card, Chip, Eqn, Lede, Note, Say, Stat, Stats } from "../components/ui";
 import { ImpliedCard } from "./Implied";
 import { CrossSectionCard } from "./Cross";
+import { CeilingSweepCard } from "./Sweep";
 
 export function Curve({ vals, onApply }: {
   vals: Vals; onApply: (patch: Vals) => void;
@@ -56,7 +57,7 @@ export function Curve({ vals, onApply }: {
   return (
     <>
       <Lede title="No cash-and-carry, so no arbitrage band. The forward is pinned by production economics instead."
-        tag="screen 2 of 4">
+        tag="forward curve" id="sec-curve">
         F(0,T) = E<sup>P</sup>[S<sub>T</sub>]·e<sup>−λv(T)</sup>, bounded below by
         the incumbent's cash cost and above by what the buyer could build for.
         λ is a <b>Sharpe ratio</b>, so its plausible range is knowable a priori
@@ -82,10 +83,13 @@ export function Curve({ vals, onApply }: {
           color={nViol ? "var(--warn)" : "var(--good)"} />
       </Stats>
 
+      <div className="grid2">
+      <CeilingSweepCard vals={vals} />
+
       <Card title="Forward curve, with the bounds that replace arbitrage"
         chip={<Chip ms={d?.ms} extra={`solve cache ${d?.cache.solve_rate ?? 0}%`} />}
         claim="expectation, premium, and two production bounds — the shaded fan is the physical spot distribution">
-        <XY w={1020} h={360} series={fan} flags={flags}
+        <XY w={620} h={300} series={fan} flags={flags}
           regions={d ? [{ x0: d.strip.t1, x1: d.strip.t2, label: "delivery window",
             color: "var(--s1)" }] : []}
           hLines={[{ y: h?.spot, label: "spot", color: "var(--c-spot)" }]}
@@ -129,6 +133,7 @@ export function Curve({ vals, onApply }: {
             does not step as the window edge crosses a monthly node.</>,
         ]} />
       </Card>
+      </div>
 
       <ImpliedCard vals={vals} />
 
@@ -138,7 +143,7 @@ export function Curve({ vals, onApply }: {
         <Card title="Where the level comes from"
           claim="cost + scarcity rent = forward; + risk premium = physical expectation"
           chip={<Chip ms={d?.ms} />}>
-          <XY w={620} h={300} series={decomp} yMin={0}
+          <XY w={620} h={216} series={decomp} yMin={0}
             xLabel="Years forward" yLabel="USD per GPU-hour"
             yFmt={(v) => money(v, 2)} xFmt={(v) => tenor(v)}
             tipTitle={(v) => `${(v * 12).toFixed(0)} months`} />
@@ -154,7 +159,7 @@ export function Curve({ vals, onApply }: {
         <Card title="The capacity cycle that is not there"
           claim="the supply ceiling binds before the investment response does"
           chip={<Chip ms={d?.ms} />}>
-          <XY w={620} h={300} series={d ? [{
+          <XY w={620} h={216} series={d ? [{
             id: "util", name: "Utilisation", color: "var(--c-rent)", kind: "area",
             x: yrs, y: d.eq.utilisation.map((u) => (u == null ? null : u * 100)),
             width: 2.2,

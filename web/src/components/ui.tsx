@@ -95,11 +95,11 @@ export function Eqn({ children }: { children: ReactNode }) {
   return <div className="eqn">{children}</div>;
 }
 
-export function Lede({ title, children, tag }: {
-  title: string; children?: ReactNode; tag?: string;
+export function Lede({ title, children, tag, id }: {
+  title: string; children?: ReactNode; tag?: string; id?: string;
 }) {
   return (
-    <div className="lede">
+    <div className="lede" id={id}>
       <div style={{ minWidth: 0 }}>
         <h2>{title}</h2>
         {children && <p>{children}</p>}

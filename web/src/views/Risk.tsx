@@ -39,7 +39,7 @@ export function Risk({ vals }: { vals: Vals }) {
   return (
     <>
       <Lede title="Past the front of the curve, most of the uncertainty is not market risk — it is not knowing the model."
-        tag="screen 4 of 4">
+        tag="model risk" id="sec-risk">
         Var[S<sub>T</sub>] = E<sub>θ</sub>[Var(S<sub>T</sub>|θ)] +
         Var<sub>θ</sub>[E(S<sub>T</sub>|θ)]. The first term is the market
         moving; the second is me not knowing the parameters. A
@@ -70,7 +70,7 @@ export function Risk({ vals }: { vals: Vals }) {
         <Card title="One curve per parameter draw"
           claim="the same common random numbers in every draw, so the spread is parameter effect and not sampling noise"
           chip={<Chip ms={d?.ms} extra={`uq cache ${d?.cache.uq_hits}/${d?.cache.uq_total}`} />}>
-          <XY w={660} h={330} series={fan} yMin={0}
+          <XY w={660} h={238} series={fan} yMin={0}
             xLabel="Years forward" yLabel="Forward price (USD/GPU-hr)"
             yFmt={(v) => money(v, 2)} xFmt={(v) => tenor(v)}
             tipTitle={(v) => `${(v * 12).toFixed(0)} months`} />
@@ -85,7 +85,7 @@ export function Risk({ vals }: { vals: Vals }) {
 
         <Card title="The variance budget" chip={<Chip ms={d?.ms} />}
           claim="share of total variance that is parameter uncertainty, by tenor">
-          <XY w={480} h={250} legend={false} series={d ? [{
+          <XY w={480} h={180} legend={false} series={d ? [{
             id: "share", name: "Parameter share", color: "var(--c-param)",
             kind: "area", x: yrs, y: d.variance.share, width: 2.2,
           }] : []}
@@ -138,7 +138,7 @@ export function Risk({ vals }: { vals: Vals }) {
           claim="this dispersion is the reserve, and the reserve is a policy choice on top of it"
           chip={<Chip ms={d?.ms} />}>
           {d && (
-            <Hist w={600} h={250} edges={d.strips.edges} counts={d.strips.counts}
+            <Hist w={600} h={180} edges={d.strips.edges} counts={d.strips.counts}
               color="var(--c-param)"
               markers={[
                 { x: d.reserve.p05, label: "5%", color: "var(--muted)" },

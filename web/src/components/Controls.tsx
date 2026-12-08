@@ -115,12 +115,17 @@ const HINTS: Record<string, string> = {
   "Annex simulation": "Sampling error, not model error.",
 };
 
-/** The rail for one screen: whichever parameters claim it as their home. */
+/** The rail for one screen: whichever parameters claim it as their home.
+ *
+ *  `view` takes a list because one tab can now carry several of the original
+ *  screens -- the pricing tab is thesis, curve, quote and risk at once -- and
+ *  its rail has to be the union of what those four claim. */
 export function Rail({ params, view, vals, onChange, order }: {
-  params: ParamSpec[]; view: string; vals: Vals;
+  params: ParamSpec[]; view: string | readonly string[]; vals: Vals;
   onChange: (key: string, v: number) => void; order?: string[];
 }) {
-  const mine = params.filter((p) => p.views.includes(view));
+  const want = typeof view === "string" ? [view] : view;
+  const mine = params.filter((p) => p.views.some((v) => want.includes(v)));
   const groups = [...new Set(mine.map((p) => p.group))];
   groups.sort((a, b) => {
     const i = order?.indexOf(a) ?? -1, j = order?.indexOf(b) ?? -1;

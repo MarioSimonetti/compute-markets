@@ -125,7 +125,7 @@ export function Annex({ vals }: { vals: Vals }) {
         <Card title="Figure 1 — synthetic history and the projection"
           claim="(3)–(6) simulated: two factors, smooth erosion, and a Poisson ladder of launches"
           chip={<Chip ms={d?.ms} />}>
-          <XY w={660} h={330} series={fig1}
+          <XY w={660} h={238} series={fig1}
             hLines={[
               { y: an?.full_cost, label: `full-cost anchor ${money(an?.full_cost, 2)}`,
                 color: "var(--c-cost)" },
@@ -153,7 +153,7 @@ export function Annex({ vals }: { vals: Vals }) {
       <Card title="Figure 2 — structure is the prior, the market is the likelihood"
         claim="(7)–(9): closed-form forward, Bayesian band, and what each indication buys"
         chip={<Chip ms={d?.ms} extra={`ESS ${num(d?.ess, 0)}/${d?.n_post ?? 0}`} />}>
-        <XY w={1020} h={320} series={fig2} yMin={0}
+        <XY w={1020} h={230} series={fig2} yMin={0}
           hLines={[
             { y: an?.full_cost, label: "full-cost anchor", color: "var(--c-cost)" },
             { y: an?.cash, label: "cash-cost floor", color: "var(--c-cash)" },
@@ -195,7 +195,7 @@ export function Annex({ vals }: { vals: Vals }) {
         <Card title="(10) The width, decomposed"
           claim="unhedgeable risk and model ignorance — each defensible on its own terms"
           chip={<Chip ms={d?.ms} />}>
-          <Waterfall w={600} h={290} yLabel="USD per GPU-hour"
+          <Waterfall w={600} h={209} yLabel="USD per GPU-hour"
             items={[
               { label: "E^Q[Π]", value: q?.fair ?? 0, kind: "abs" },
               { label: "Unhedgeable risk", value: q?.risk_charge ?? 0, kind: "rel" },
@@ -220,7 +220,7 @@ export function Annex({ vals }: { vals: Vals }) {
         <Card title="Figure 3 — CVA against wrong-way correlation"
           claim="(11) by joint Monte Carlo: hazard and price shocks driven together"
           chip={<Chip ms={d?.ms} />}>
-          <XY w={600} h={290} series={d ? [{
+          <XY w={600} h={209} series={d ? [{
             id: "cva", name: "CVA", color: "var(--c-offer)", kind: "dots",
             x: d.cva.rho, y: d.cva.bp, width: 2,
           }] : []}

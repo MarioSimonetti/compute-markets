@@ -1,15 +1,21 @@
-/* Shell: four pricing screens, plus the cover-letter annex and a standalone
- * Monte Carlo exhibit, on one shared parameter vector.  "Screen N" counts the
- * pricing screens, which are keys 3-6.
+/* Shell: three tabs on one shared parameter vector.
+ *
+ * It was six screens.  One claim per screen is a good rule for a deck and a
+ * bad one for a terminal: six tabs meant six sparse pages, a lot of chrome per
+ * unit of information, and a pricing argument chopped into four pieces that
+ * only make sense in sequence.  So the four pricing screens are now one
+ * scrolling tab with a jump bar, and the two standalone exhibits -- the Monte
+ * Carlo and the annex -- keep a tab each because they genuinely read nothing
+ * from the rest of the stack.
  *
  * The parameter vector lives here and is posted whole to whichever endpoints
- * the visible screen needs, so moving the accelerator-capex slider on screen 1 (key 3)
- * changes the cost floor, the clearing price, the forward curve, the swing
- * value, the CVA and the quoted spread -- because they are all downstream of
- * that one number.  Being able to walk that chain live, in one direction, is
- * the point of the whole thing.
+ * the visible tab needs, so moving the accelerator-capex slider changes the
+ * cost floor, the clearing price, the forward curve, the swing value, the CVA
+ * and the quoted spread -- because they are all downstream of that one number.
+ * Being able to walk that chain live, in one direction, is the point of the
+ * whole thing, and it is easier to see now that the chain is on one surface.
  *
- * Keyboard: 1-6 switch screens, P opens every parameter, R resets to the
+ * Keyboard: 1-3 switch tabs, P opens every parameter, R resets to the
  * calibrated set.  On a shared screen that is faster than hunting for a tab.
  */
 
@@ -18,37 +24,45 @@ import { getSchema, useEndpoint } from "./api";
 import type { Core, ParamSpec, Vals } from "./api";
 import { Drawer, Rail } from "./components/Controls";
 import { money, num, pct } from "./charts/kit";
-import { Thesis } from "./views/Thesis";
-import { Curve } from "./views/Curve";
-import { Quote } from "./views/Quote";
-import { Risk } from "./views/Risk";
 import { MonteCarlo } from "./views/MonteCarlo";
 import { Annex } from "./views/Annex";
+import { Pricing } from "./views/Pricing";
 
 const VIEWS = [
-  { id: "annex", label: "Annex", key: "1" },
-  { id: "mc", label: "Monte Carlo", key: "2" },
-  { id: "thesis", label: "Thesis", key: "3" },
-  { id: "curve", label: "Forward curve", key: "4" },
-  { id: "quote", label: "Reservation quote", key: "5" },
-  { id: "risk", label: "Model risk", key: "6" },
+  { id: "mc", label: "MONTE CARLO", key: "1" },
+  { id: "annex", label: "ANNEX", key: "2" },
+  { id: "pricing", label: "FORWARD CURVE", key: "3" },
 ] as const;
 
 type ViewId = (typeof VIEWS)[number]["id"];
 
+/** The parameter groups each tab claims, in the order they should be read.
+ *  The pricing tab inherits the four original screens' rails at once, so its
+ *  order is the chain: cost first, quote last. */
+const RAIL_VIEWS: Record<ViewId, readonly string[]> = {
+  mc: ["mc"],
+  annex: ["annex"],
+  pricing: ["thesis", "curve", "quote", "risk"],
+};
+
 const RAIL_ORDER: Record<ViewId, string[]> = {
-  thesis: ["Cost floor", "Supply & demand", "Forward curve"],
-  curve: ["Forward curve", "Supply & demand", "Spot dynamics", "Delivery window"],
-  quote: ["Delivery window", "Quote policy", "Credit", "Structured deal"],
-  risk: ["Model risk", "Supply & demand", "Quote policy"],
   mc: ["GBM model", "Simulation"],
   annex: ["Full-cost anchor", "Cash cost", "Two-factor dynamics",
           "Obsolescence", "Calibration"],
+  pricing: ["Cost floor", "Supply & demand", "Spot dynamics", "Forward curve",
+            "Delivery window", "Quote policy", "Credit", "Structured deal",
+            "Model risk"],
+};
+
+const HINT: Record<ViewId, string> = {
+  mc: "STANDALONE EXHIBIT · READS ONLY ITS OWN mc.* INPUTS",
+  annex: "THE COVER-LETTER FRAMEWORK · ILLUSTRATIVE PARAMETERS",
+  pricing: "INVOICE LINE → CLEARING PRICE → FORWARD → TWO-SIDED QUOTE",
 };
 
 function fromHash(): ViewId {
   const h = location.hash.replace("#", "");
-  return (VIEWS.find((v) => v.id === h)?.id ?? "annex") as ViewId;
+  return (VIEWS.find((v) => v.id === h)?.id ?? "mc") as ViewId;
 }
 
 export default function App() {
@@ -67,8 +81,8 @@ export default function App() {
       .catch((e: unknown) => setFail(e instanceof Error ? e.message : String(e)));
   }, []);
 
-  // Each screen has its own URL, so a presentation can jump straight to one
-  // and the browser's back button behaves.
+  // Each tab has its own URL, so a presentation can jump straight to one and
+  // the browser's back button behaves.
   useEffect(() => {
     if (location.hash.slice(1) !== view) history.replaceState(null, "", `#${view}`);
   }, [view]);
@@ -118,27 +132,28 @@ export default function App() {
     <div className="app">
       <header className="head">
         <div className="brand">
-          <b>Compute Markets</b>
+          <b>COMPUTE MARKETS</b>
           <span>structural pricing for compute capacity as a tradeable asset</span>
         </div>
-        <nav className="nav">
-          {VIEWS.map((v) => (
-            <button key={v.id} onClick={() => setView(v.id)}
-              aria-current={view === v.id ? "page" : undefined}>
-              {v.label}<span className="kbd">{v.key}</span>
-            </button>
-          ))}
-        </nav>
         <div className="head-right">
           {ready && <Readout vals={vals} />}
           <button className="ghost" onClick={() => setDrawer(true)}>
-            Parameters{dirty ? ` · ${dirty} moved` : ""}
+            Params{dirty ? ` · ${dirty}` : ""}
           </button>
-          {dirty > 0 && (
-            <button className="ghost" onClick={reset}>Reset</button>
-          )}
+          {dirty > 0 && <button className="ghost" onClick={reset}>Reset</button>}
         </div>
       </header>
+
+      <nav className="nav">
+        {VIEWS.map((v) => (
+          <button key={v.id} onClick={() => setView(v.id)}
+            aria-current={view === v.id ? "page" : undefined}>
+            {v.label}<span className="kbd">{v.key}</span>
+          </button>
+        ))}
+        <span className="nav-spacer" />
+        <span className="nav-hint">{HINT[view]}</span>
+      </nav>
 
       {fail && <div className="body"><div className="err">
         Cannot reach the pricing API ({fail}). Is the Python server running?
@@ -147,22 +162,22 @@ export default function App() {
       {ready && (
         <div className="body">
           <aside className="rail">
-            <Rail params={params!} view={view} vals={vals} onChange={onChange}
-              order={RAIL_ORDER[view]} />
-            <div className="group" style={{ fontSize: 11, color: "var(--muted)" }}>
-              Every parameter is declared once in Python and rendered from the
-              API schema. The badge on each control is its evidence tier —
-              <b> M</b>easured, <b>D</b>erived, <b>F</b>itted,
-              <b> J</b>udgement. Click a label for its source.
+            <Rail params={params!} view={RAIL_VIEWS[view]} vals={vals}
+              onChange={onChange} order={RAIL_ORDER[view]} />
+            <div className="group">
+              <h4>Evidence tiers</h4>
+              <div className="hint">
+                Every parameter is declared once in Python and rendered from the
+                API schema. The badge on each control is its evidence tier —
+                <b> M</b>easured, <b>D</b>erived, <b>F</b>itted,
+                <b> J</b>udgement. Click a label for its source.
+              </div>
             </div>
           </aside>
           <main className="main">
-            {view === "thesis" && <Thesis vals={vals} />}
-            {view === "curve" && <Curve vals={vals} onApply={onApply} />}
-            {view === "quote" && <Quote vals={vals} />}
-            {view === "risk" && <Risk vals={vals} />}
             {view === "mc" && <MonteCarlo vals={vals} />}
             {view === "annex" && <Annex vals={vals} />}
+            {view === "pricing" && <Pricing vals={vals} onApply={onApply} />}
           </main>
         </div>
       )}
@@ -175,17 +190,17 @@ export default function App() {
   );
 }
 
-/** The header numbers, live on every screen: the three that matter. */
+/** The header numbers, live on every tab: the six that matter. */
 function Readout({ vals }: { vals: Vals }) {
   const { data } = useEndpoint<Core>("/api/core", vals, 60);
   const h = data?.head;
   return (
     <div className="readout">
-      <div>spot <b>{money(h?.spot, 2)}</b></div>
-      <div>cost <b>{money(h?.lcoc, 2)}</b></div>
-      <div>1y fwd <b>{money(h?.f_1y, 2)}</b></div>
-      <div>mid <b>{money(data?.strip.mid, 3)}</b></div>
-      <div>rent <b>{pct(h?.rent_share, 0)}</b></div>
+      <div>SPOT<b>{money(h?.spot, 2)}</b></div>
+      <div>COST<b>{money(h?.lcoc, 2)}</b></div>
+      <div>1Y FWD<b>{money(h?.f_1y, 2)}</b></div>
+      <div>MID<b>{money(data?.strip.mid, 3)}</b></div>
+      <div>RENT<b>{pct(h?.rent_share, 0)}</b></div>
       <div>{data ? `${num(data.ms, 0)} ms` : "…"}</div>
     </div>
   );

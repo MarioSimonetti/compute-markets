@@ -50,13 +50,22 @@ What replaces it is production economics, in one direction:
 Nothing downstream invents a price level that the layer above it cannot account
 for. That constraint is the whole design.
 
-## Six screens
+## Three tabs
 
-The dashboard is built to be *presented*, not browsed: one claim per screen, one
-slider per claim, and the objections collapsed under each panel rather than
-printed over it.
+The dashboard is a terminal, not a deck: pure black ground, amber default text,
+white reserved for the numbers you are actually reading, cyan for field labels,
+navy bars for panel headers, monospace throughout, and 1px rules instead of
+gutters. Density is the point — one claim per *panel*, the objections collapsed
+under each one rather than printed over it.
 
-1. **Annex** — the framework proposed in the application letter, productionised and
+1. **Monte Carlo** — a standalone modelling exhibit, independent of the pricing
+   stack: geometric Brownian motion simulated by exact log-steps, a table that
+   puts each Monte Carlo statistic beside its closed-form lognormal value and
+   reports the gap in standard errors, then the equations with a bullet for
+   every parameter (role, what it measures, effect of raising or lowering it),
+   the assumptions and the pitfalls. Its seven inputs (`mc.*`) are read by
+   nothing else.
+2. **Annex** — the framework proposed in the application letter, productionised and
    standing on its own: the full-cost anchor and cash-cost floor of equation (1), the
    performance-parity cap, Schwartz-Smith dynamics times an explicit obsolescence
    factor, the closed-form forward with a Bayesian band in which *structure is the
@@ -64,25 +73,27 @@ printed over it.
    into unhedgeable risk and model ignorance, and the wrong-way CVA. Illustrative
    parameters and synthetic evidence throughout; its inputs (`annex.*`) are read by
    nothing else.
-2. **Monte Carlo** — a standalone modelling exhibit, independent of the pricing
-   stack: geometric Brownian motion simulated by exact log-steps, a table that
-   puts each Monte Carlo statistic beside its closed-form lognormal value and
-   reports the gap in standard errors, then the equations with a bullet for
-   every parameter (role, what it measures, effect of raising or lowering it),
-   the assumptions and the pitfalls. Its seven inputs (`mc.*`) are read by
-   nothing else.
-3. **Thesis** — what a $3.05 GPU-hour is made of, the chain from invoice line to
-   quote, and the one comparative static that beats any demand forecast.
-4. **Forward curve** — expectation, Sharpe-scaled risk premium, and the two
-   production bounds that replace the arbitrage band.
-5. **Reservation quote** — the waterfall from mid to bid and offer, wrong-way
-   credit, size, and why the deals actually negotiated are swing options.
-6. **Model risk** — the variance budget, what drives it, and the reserve that
-   falls out of it.
+3. **Forward curve** — the pricing stack end to end, in reading order, with a
+   jump bar across the top rather than four separate screens:
+   - *Thesis* — what a $3.05 GPU-hour is made of, the chain from invoice line
+     to quote, and the one comparative static that beats any demand forecast.
+   - *Curve* — expectation, Sharpe-scaled risk premium, and the two production
+     bounds that replace the arbitrage band.
+   - *Quote* — the waterfall from mid to bid and offer, wrong-way credit, and
+     size.
+   - *Structured* — why the deals actually negotiated are swing options.
+   - *Model risk* — the variance budget, what drives it, and the reserve that
+     falls out of it.
 
-`1`–`6` switch screens, `P` opens all 124 parameters, `R` resets to the
-calibrated set. Each screen has its own URL (`#annex`, `#mc`, `#thesis`, `#curve`,
-`#quote`, `#risk`); the app opens on `#annex`.
+   These were four tabs and are now one surface, because the argument runs in
+   one direction — cost floor to clearing price to forward to quote to reserve —
+   and splitting it hid the fact that each layer is downstream of the one
+   before. The jump bar navigates; it does not filter, so the chain stays
+   visible joined up.
+
+`1`–`3` switch tabs, `P` opens all 124 parameters, `R` resets to the calibrated
+set. Each tab has its own URL (`#mc`, `#annex`, `#pricing`); the app opens on
+`#mc`.
 
 ## An observable, after all
 

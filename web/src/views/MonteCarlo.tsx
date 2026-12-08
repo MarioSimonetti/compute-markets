@@ -12,7 +12,7 @@ import type { MCRow, MonteCarlo as MC, Vals } from "../api";
 import { XY } from "../charts/XY";
 import type { Series } from "../charts/XY";
 import { money, pct } from "../charts/kit";
-import { Card, Chip, Eqn, Lede, Table } from "../components/ui";
+import { Card, Chip, Eqn, Lede, Say, Table } from "../components/ui";
 
 function fmt(r: MCRow, v: number): string {
   return r.fmt === "pct" ? pct(v * 100, 2) : money(v, 3);
@@ -50,34 +50,42 @@ export function MonteCarlo({ vals }: { vals: Vals }) {
       <Lede title="Geometric Brownian motion, simulated — and checked against its closed form."
         tag="standalone model">
         dS = μS dt + σS dW. The simulator is only trusted because every
-        statistic it estimates also has an exact answer, so the table below the
+        statistic it estimates also has an exact answer, so the table beside the
         chart reports each gap in <b>Monte Carlo standard errors</b>. This
         screen is independent of the structural pricing model.
       </Lede>
 
       {error && <div className="err">API error: {error}</div>}
 
-      <Card title={`${(d?.n_paths ?? vals["mc.n_paths"]).toLocaleString()} simulated price paths`}
-        claim="forty of them drawn; every quantile and the mean use all of them"
-        chip={<Chip ms={d?.ms} />}>
-        <XY w={1020} h={380} series={series}
-          hLines={[{ y: s0, label: "S₀", color: "var(--muted)" }]}
-          xLabel="Years" yLabel="USD per GPU-hour"
-          yFmt={(v) => money(v, 2)} xFmt={(v) => `${+v.toFixed(2)}y`}
-          tipTitle={(v) => `t = ${v.toFixed(2)} years`} />
-      </Card>
+      <div className="g-7-5">
+        <Card title={`${(d?.n_paths ?? vals["mc.n_paths"]).toLocaleString()} simulated price paths`}
+          claim="forty of them drawn; every quantile and the mean use all of them"
+          chip={<Chip ms={d?.ms} />}>
+          <XY w={660} h={330} series={series}
+            hLines={[{ y: s0, label: "S₀", color: "var(--cyan)" }]}
+            xLabel="Years" yLabel="USD per GPU-hour"
+            yFmt={(v) => money(v, 2)} xFmt={(v) => `${+v.toFixed(2)}y`}
+            tipTitle={(v) => `t = ${v.toFixed(2)} years`} />
+        </Card>
 
-      <Card title={`Terminal distribution at T = ${T} year${T === 1 ? "" : "s"}`}
-        claim="Monte Carlo estimate, exact lognormal value, and the gap in standard errors">
-        <Table
-          head={["Statistic", "Monte Carlo", "Exact", "Std. error", "Gap (σ_MC)"]}
-          rows={(d?.rows ?? []).map((r) => [
-            r.name, fmt(r, r.mc), fmt(r, r.exact), fmt(r, r.se),
-            <span key="z" style={{
-              color: Math.abs(r.z) > 3 ? "var(--warn)" : undefined }}>
-              {r.z >= 0 ? "+" : "−"}{Math.abs(r.z).toFixed(2)}
-            </span>])} />
-      </Card>
+        <Card title={`Terminal distribution at T = ${T} year${T === 1 ? "" : "s"}`}
+          claim="estimate, exact lognormal value, and the gap in standard errors">
+          <Table
+            head={["Statistic", "Monte Carlo", "Exact", "Std. error", "Gap (σ_MC)"]}
+            rows={(d?.rows ?? []).map((r) => [
+              r.name, fmt(r, r.mc), fmt(r, r.exact), fmt(r, r.se),
+              <span key="z" style={{
+                color: Math.abs(r.z) > 3 ? "var(--warn)" : undefined }}>
+                {r.z >= 0 ? "+" : "−"}{Math.abs(r.z).toFixed(2)}
+              </span>])} />
+          <Say>
+            The last column is the check. Each gap is in <b>Monte Carlo standard
+            errors</b>, so it should sit within about ±2 on nearly every row —
+            that is the simulator agreeing with the closed form it is being
+            graded against, rather than a claim that it does.
+          </Say>
+        </Card>
+      </div>
 
       <Card title="How to read this" claim="the model, what it assumes, and where it fails">
         <div className="prose">

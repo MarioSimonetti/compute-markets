@@ -168,7 +168,7 @@ export function CrossSectionCard({ vals, onApply }: {
       )}
 
       <div style={{ height: 12 }} />
-      <XY w={1020} h={330} series={series} yMin={0}
+      <XY w={1020} h={238} series={series} yMin={0}
         xLabel="Years forward" yLabel="USD per GPU-hour"
         yFmt={(v) => money(v, 0)} xFmt={(v) => num(v, 1)}
         tipTitle={(v) => `${num(v, 2)}y forward`} padRight={62} />

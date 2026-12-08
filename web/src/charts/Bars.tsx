@@ -42,7 +42,7 @@ export function Waterfall({ items, w = 640, h = 300, fmt = (v: number) => money(
   items: WaterItem[]; w?: number; h?: number; fmt?: (v: number) => string;
   yLabel?: string;
 }) {
-  const pad = { t: 16, r: 10, b: 54, l: 48 };
+  const pad = { t: 16, r: 10, b: 74, l: 48 };
   let run = 0;
   const bars = items.map((it) => {
     const y0 = it.kind === "rel" ? run : 0;
@@ -121,7 +121,7 @@ export function BarsH({ rows, w = 420, barH = 20, fmt = (v: number) => v.toFixed
             <g key={r.label}>
               <text className="ax" x={labelW - 8} y={y + barH / 2} textAnchor="end"
                 dominantBaseline="middle" fill="var(--ink-2)"
-                fontFamily="var(--sans)" fontSize={11}>{r.label}</text>
+                fontFamily="var(--mono)" fontSize={11}>{r.label}</text>
               <path d={barPath(labelW, y + 3, len, barH - 6, "right")}
                 fill={r.color ?? color} />
               <text className="bar-label" x={w - valW - noteW + 8} y={y + barH / 2}
@@ -163,7 +163,7 @@ export function Tornado({ rows, base, w = 420, fmt = (v: number) => money(v, 2) 
             <g key={r.label}>
               <text className="ax" x={labelW - 8} y={y + barH / 2} textAnchor="end"
                 dominantBaseline="middle" fill="var(--ink-2)"
-                fontFamily="var(--sans)" fontSize={11}>{r.label}</text>
+                fontFamily="var(--mono)" fontSize={11}>{r.label}</text>
               {down > 1 && (
                 <path d={barPath(sx(base) - down, y + 3, down - 1, barH - 6, "left")}
                   fill="var(--c-bid)" />
