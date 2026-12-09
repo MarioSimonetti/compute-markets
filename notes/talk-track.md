@@ -168,14 +168,31 @@ running short.**
 > decaying at its own rate. Four free fits would prove nothing; one shared
 > cycle and one number per generation is a model."
 
-Start on **As assumed**, and name it as the null before anyone else does:
+Start on **As assumed** — but it is no longer the null, and say so first,
+because an interviewer who zeroes the four sliders will find out in one drag:
 
-> "This view sets every generation's own obsolescence to zero. With nothing per
-> generation left to differ, the four curves *have* to come out parallel — and
-> there is a test asserting they do, so this cannot quietly stop being a null.
-> The market prices minus 16 a year for the B300 and minus 28 for the B200.
-> **An H100 and a B300 obviously do not retire at the same speed, and the fact
-> that four contracts trade rather than one is the market saying so.**"
+> "Each generation's own obsolescence used to default to zero here, and that
+> made the four curves come out exactly parallel. It was an assumption dressed
+> as a control, so it is gone: all four now default to the decay that minimises
+> that generation's basis against its *own* eight traded months, with the
+> shared cycle held where the published evidence put it. Plus 15 for the H100,
+> 18 for the H200, **27 for the B200 and 9 for the B300.** That ordering is the
+> economics and I did not impose it — the B200 has a direct successor already
+> shipping, so it sheds the marginal workload fastest; nothing displaces a B300
+> inside this horizon. It holds in every fit, on both books, at every prior
+> weight."
+
+> "Across the board it is worth RMS basis 10.2 to 5.4 per cent and takes
+> contracts inside the model's own interquartile range from 91 per cent to all
+> thirty-two. Zero the four sliders and you are back in the null, the curves go
+> parallel again, and two tests pin that property so it cannot quietly drift."
+
+> "What is left is curvature, not decay. My slope now *overshoots* the traded
+> one on the two older parts — minus 19 against minus 14 — and lands on it for
+> the two newer. A decay is a log-linear tilt: it moves an average slope, not
+> how convex a curve is. Mine falls too steeply into the eighteen-month build
+> lag and flattens too much after it. That residual is in a test, not a
+> footnote."
 
 > "Reconciling those four slopes with a *single shared* step-down would need
 > 0.35 to 0.5 against the 0.15 I assume, and two of the four peg the top of
@@ -204,11 +221,14 @@ traded term structures. Wait for it before saying anything.
 Point at the chip table first — this is the half that answers the obvious
 objection to the previous view:
 
-> "And the four are no longer parallel, because now each generation carries its
-> own obsolescence and the market sets it: **plus 18 a year for the B200, and
-> essentially zero for the B300.** That ordering is the economics and I did not
-> impose it — the B200 has a direct successor already shipping, so it sheds the
-> marginal workload fastest; nothing displaces a B300 inside this horizon."
+> "This is the *joint* fit, and it gives different per-generation numbers from
+> the sliders on purpose: **plus 18 a year for the B200, essentially zero for
+> the B300.** Lower than the shipped 27 and 9, because here the shared cycle is
+> free too — the half-life is driven to its floor, so the shared curve already
+> falls fast and less per-generation decay is needed. Loosen the prior and all
+> four slide up together by the same amount. What this cross-section identifies
+> is the *spread* between generations, not its common level, and that is worth
+> saying before someone asks why two tables disagree."
 
 Then one row of the parameter table, not four:
 
@@ -393,7 +413,7 @@ express that."
 | "How do I know the fit isn't just flexible enough to hit anything?" | Three ways, all on screen. Four market-wide parameters for thirty-two contracts, with the eight per-generation ones profiled out in closed form rather than searched. Every searched parameter carries a prior whose width is its evidence tier, and the posterior column shows which ones the curve actually pinned. And each generation's back month is held out and predicted: 17.5% against 19.5% for the same levels and slopes with the cycle deleted. |
 | "What does the market actually disagree with you about?" | Two things. Demand growth: it prices 68%/yr halving every three months against my 42% halving every two years — the adoption surge already over. And the cross-section: it prices the B200 retiring at 18%/yr of its own while the B300 barely decays, where I had assumed one rate for all compute. |
 | "A half-life of three months is implausible." | It may well be, and it is pinned at the bottom of my declared range, which the panel flags rather than hides. Two readings: either the range is wrong and I should go and find out, or the model is absorbing something else — most likely that the front months carry a scarcity premium my supply curve cannot reach — through the only parameter that can bend the front. I would not trade on it before separating those. |
-| "Why do all four of your model curves look parallel?" | Only in the null view, where every generation's own obsolescence is set to zero — then the shared cost floor and shared cycle are all that is left and the log shape has to be identical. There is a test pinning that so it cannot drift. Each generation has its own obsolescence as a first-class parameter, on its own slider, and the fitted view reads all four off the traded curves: +1.8, +4.5, +18.3 and −0.7 %/yr. |
+| "Why do all four of your model curves look parallel?" | They do not, any more. That was the old default — every generation's own obsolescence at zero, so the shared cost floor and shared cycle were all that was left and the log shape had to be identical. Two tests pin that property, but it is now a null you construct by zeroing four sliders rather than the state you land in. The shipped defaults are +15, +18, +27 and +9 %/yr, each read off that generation's own ladder; the joint fit, which frees the cycle as well, reads +1.8, +4.5, +18.3 and −0.7. |
 | "Why is cost deflation not fitted?" | Because four free per-generation decays absorb a common decay exactly, so deflation is not identified by this cross-section. It has a clean external measurement and per-generation obsolescence has none, so the measured one keeps its slider and the search is only asked what it can answer. Fitting it anyway would produce a number that looks like evidence and is not. |
 | "Your B300 capex looks wrong." | Probably. No public invoice pins a 2026 B300, so the panel reports what the traded curve implies it would have to be — $142k — rather than asserting one, and the H100 row reproduces its own input as the identity check. If your desk has the real number, that is the input I want most. |
 | "What's in the stack?" | `compute_markets/` is pure NumPy/SciPy with no UI import. Flask serves it as JSON, React draws it. The browser computes nothing. |

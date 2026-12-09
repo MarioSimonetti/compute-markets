@@ -112,16 +112,42 @@ export function XY({
   const f: Frame = { w, h, pad, sx, sy };
   const { ref, at, onMove, onLeave } = useTrack(f);
 
-  const base = series.find((s) => !s.quiet) ?? series[0];
-  const idx = at && base ? nearest(base.x, at.x) : -1;
-  const rows: TipRow[] = [];
-  if (idx >= 0) {
+  // Series do not have to share one x grid: Figure 1 draws a history over
+  // [-1, 0] beside a projection over [0, 3].  So the cursor is resolved
+  // against each series' own x by value, never by position in the first
+  // series' array -- that read the median off the history's index and pinned
+  // the readout to 0.00 years for the whole projection.  A series that does
+  // not reach the cursor is left out rather than clamped to its last point,
+  // so the history stops being quoted once the cursor passes today.
+  const hits: { s: Series; j: number; v: number }[] = [];
+  if (at) {
     for (const s of series) {
-      if (s.quiet) continue;
-      const v = s.y[Math.min(idx, s.y.length - 1)];
+      if (s.quiet || s.x.length === 0) continue;
+      const xs = s.x;
+      // True extent, not the endpoints: a "dots" series is scattered
+      // observations and need not arrive sorted.
+      let a = Infinity, b = -Infinity;
+      for (const v of xs) { if (v < a) a = v; if (v > b) b = v; }
+      // Half a step of slack, so the endpoints stay reachable.
+      const tol = (b - a) / Math.max(xs.length - 1, 1) / 2;
+      if (at.x < a - tol || at.x > b + tol) continue;
+      const j = nearest(xs, at.x);
+      const v = s.y[j];
       if (v == null || !isFinite(v)) continue;
-      rows.push({ name: s.name, color: s.color, value: (yFmt ?? String)(v) });
+      hits.push({ s, j, v });
     }
+  }
+  const rows: TipRow[] = hits.map(({ s, v }) => ({
+    name: s.name, color: s.color, value: (yFmt ?? String)(v),
+  }));
+  // Title the readout with the snapped x of whichever series the cursor is
+  // closest to, falling back to the raw cursor position when none is in range.
+  let tipX = at ? at.x : 0;
+  if (at && hits.length) {
+    const near = hits.reduce((best, k) =>
+      Math.abs(k.s.x[k.j] - at.x) < Math.abs(best.s.x[best.j] - at.x)
+        ? k : best);
+    tipX = near.s.x[near.j];
   }
 
   const legendItems: LegendEntry[] = series.filter((s) => !s.hideLegend).map((s) => ({
@@ -218,25 +244,20 @@ export function XY({
           );
         })}
 
-        {at && idx >= 0 && (
+        {at && hits.length > 0 && (
           <g>
             <line x1={at.px} x2={at.px} y1={pad.t} y2={h - pad.b}
               stroke="var(--ink-2)" strokeWidth={1} opacity={0.5} />
-            {series.filter((s) => !s.quiet).map((s) => {
-              const v = s.y[Math.min(idx, s.y.length - 1)];
-              return v == null || !isFinite(v) ? null : (
-                <circle key={`p${s.id}`} cx={sx(s.x[Math.min(idx, s.x.length - 1)])}
-                  cy={sy(v)} r={3.8} fill={s.color} stroke="var(--raised)"
-                  strokeWidth={2} />
-              );
-            })}
+            {hits.map(({ s, j, v }) => (
+              <circle key={`p${s.id}`} cx={sx(s.x[j])} cy={sy(v)} r={3.8}
+                fill={s.color} stroke="var(--raised)" strokeWidth={2} />
+            ))}
           </g>
         )}
       </svg>
       {at && rows.length > 0 && (
         <Tip xPct={(at.px / w) * 100} yPct={(at.py / h) * 100}
-          title={(tipTitle ?? ((v: number) => String(+v.toFixed(2))))(
-            base ? base.x[Math.min(idx, base.x.length - 1)] : at.x)}
+          title={(tipTitle ?? ((v: number) => String(+v.toFixed(2))))(tipX)}
           rows={rows} />
       )}
     </div>

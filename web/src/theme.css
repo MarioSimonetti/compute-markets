@@ -157,10 +157,24 @@ button { font: inherit; color: inherit; background: none; border: none;
   background: var(--border); overflow-y: auto; min-height: 0;
   scrollbar-width: thin;
 }
+/* The rail paints itself --border so the 1px gaps read as hairlines between
+ * panels.  The panels stop at their content, so without this the leftover
+ * below the last one shows that amber as a solid block.  The filler takes the
+ * slack and paints it the panel black; with the rail overflowing it is 0 tall
+ * and costs nothing. */
+.rail::after {
+  content: ""; flex: 1 1 auto; min-height: 0; background: var(--surface);
+}
 .main {
   display: flex; flex-direction: column; gap: 1px;
   background: var(--border); overflow-y: auto; min-height: 0;
   padding-bottom: 1px;
+}
+/* Same guard as the rail, for the same reason: a tab whose panels do not reach
+ * the bottom of the window would otherwise end in a block of amber rather than
+ * in black.  Zero height whenever the content already overflows. */
+.main::after {
+  content: ""; flex: 1 1 auto; min-height: 0; background: var(--surface);
 }
 
 /* ============================================================ sections */
@@ -242,6 +256,18 @@ button { font: inherit; color: inherit; background: none; border: none;
   .grid2, .grid3, .g-7-5, .g-5-7,
   .g-6-4-3 { grid-template-columns: minmax(0, 1fr); }
 }
+/* The grid paints --border so its 1px gap reads as a hairline, which only
+ * works while every child paints over the rest of it.  That holds when the
+ * children are cards and fails the moment one is a plain <div> -- used when a
+ * grid splits one card's body into two chart columns -- and then the amber
+ * floods the whole panel instead of ruling a line down it.  Painting the
+ * children here fixes it once rather than at every call site.  A stats strip
+ * is the one child that is deliberately a different colour. */
+.grid2 > *, .grid3 > *, .g-7-5 > *, .g-5-7 > *, .g-6-4-3 > * {
+  background: var(--surface);
+}
+.grid2 > .stats, .grid3 > .stats, .g-7-5 > .stats,
+.g-5-7 > .stats, .g-6-4-3 > .stats { background: var(--raised); }
 
 /* ================================================================ stats */
 /* A strip of cells on hairlines, not a grid of boxes. */

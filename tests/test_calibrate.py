@@ -228,23 +228,38 @@ class CrossEndpointFitTest(unittest.TestCase):
         cls.plain = c.post("/api/cross", json={}).get_json()
         cls.fitted = c.post("/api/cross", json={"fit": 1}).get_json()
 
-    def test_the_plain_view_is_the_null(self) -> None:
-        """Defaults leave every own-obsolescence slider at zero, which is what
-        makes the uncalibrated curves parallel -- an assumption on a control,
-        not a property of the model."""
+    def test_the_plain_view_carries_the_shipped_decays_unfitted(self) -> None:
+        """The plain view is no longer the null, and the distinction is the
+        point of this card.
+
+        Every own-obsolescence default is now read off that generation's own
+        traded ladder with the shared cycle held fixed, so the uncalibrated
+        curves already differ in slope.  What the plain view still is, is
+        *unfitted*: nothing here re-solved the cycle, and the four shipped
+        numbers are exactly what the sliders say."""
         self.assertFalse(self.plain["fit"]["on"])
+        want = {"H100": 15.0, "H200": 18.0, "B200": 27.0, "B300": 9.0}
         for ch in self.plain["chips"]:
-            self.assertEqual(ch["decay"], 0.0)
-        shapes = {round(ch["model_decay"], 3) for ch in self.plain["chips"]}
-        self.assertEqual(len(shapes), 1)
+            with self.subTest(chip=ch["chip"]):
+                self.assertAlmostEqual(ch["decay"], want[ch["chip"]], places=6)
+        slopes = {round(ch["model_decay"], 3) for ch in self.plain["chips"]}
+        self.assertEqual(len(slopes), len(self.plain["chips"]))
 
     def test_a_per_chip_slider_breaks_the_parallel_curves(self) -> None:
-        """The model can express four different slopes without being fitted."""
-        d = create_app().test_client().post(
-            "/api/cross", json={"chip.b200_decay": 0.18}).get_json()
-        by = {c["chip"]: c for c in d["chips"]}
+        """The model can express four different slopes without being fitted.
+
+        Measured from the null rather than from the defaults, because the
+        defaults are themselves four different slopes now and the property
+        under test is that one slider moves one curve."""
+        c = create_app().test_client()
+        null = {f"chip.{k}_decay": 0.0
+                for k in ("h100", "h200", "b200", "b300")}
+        d = c.post("/api/cross", json={**null,
+                                       "chip.b200_decay": 0.18}).get_json()
+        by = {q["chip"]: q for q in d["chips"]}
         self.assertAlmostEqual(by["B200"]["decay"], 18.0, places=6)
-        self.assertLess(by["B200"]["model_decay"], by["H100"]["model_decay"] - 10.0)
+        self.assertLess(by["B200"]["model_decay"],
+                        by["H100"]["model_decay"] - 10.0)
 
     def test_each_generation_carries_its_traded_term_structure(self) -> None:
         """The interpolant hits every quoted month and never leaves the hull
@@ -269,12 +284,25 @@ class CrossEndpointFitTest(unittest.TestCase):
         self.assertGreater(fb["n_params"], fb["n_params_free"])
 
     def test_fitting_closes_the_gap_between_the_slopes(self) -> None:
-        """The headline claim of the whole card, asserted rather than typed."""
+        """The headline claim of the whole card, asserted rather than typed.
+
+        The margin used to be enormous, because every own-obsolescence default
+        was zero and the model decayed at one rate against four traded ones.
+        Those defaults are now read off the ladders, so the halving happens
+        *before* this card runs and what is left for the joint fit is the
+        cycle.  Three links, each asserted where it actually holds: the null
+        is badly out, the shipped decays halve it, and re-fitting the cycle
+        closes a further chunk.  The last step is a third rather than a half,
+        and saying so is the point of writing it down."""
         def gap(d: dict) -> float:
             return max(abs(c["model_decay"] - c["market_decay"])
                        for c in d["chips"])
-        self.assertGreater(gap(self.plain), 10.0)
-        self.assertLess(gap(self.fitted), gap(self.plain) / 2.0)
+        null = create_app().test_client().post("/api/cross", json={
+            f"chip.{k}_decay": 0.0
+            for k in ("h100", "h200", "b200", "b300")}).get_json()
+        self.assertGreater(gap(null), 10.0)
+        self.assertLess(gap(self.plain), gap(null) / 2.0)
+        self.assertLess(gap(self.fitted), 0.8 * gap(self.plain))
 
     def test_the_line_and_the_dots_are_the_same_statistic(self) -> None:
         """The plotted curve is a median, like the traded dots it is drawn

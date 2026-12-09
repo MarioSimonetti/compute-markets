@@ -52,13 +52,13 @@ EXTRA_SLUGS = ("gpu-compute-futures-traded-in-the-us-by",)
 UA = "compute-markets-research/1.0"
 
 
-def _get(path: str, **query: str) -> object:
+def _get(path: str, timeout: float = 30.0, **query: str) -> object:
     url = f"{GAMMA}/{path}"
     if query:
         url += "?" + urllib.parse.urlencode(query)
     req = urllib.request.Request(url, headers={"User-Agent": UA,
                                                "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310 (fixed host)
+    with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310
         return json.loads(r.read().decode())
 
 
@@ -119,10 +119,17 @@ def _window(year: int, month: int, today: date) -> tuple[float, float]:
     return round(t1, 6), round(t2, 6)
 
 
-def fetch(today: date | None = None, limit: int = 60) -> dict:
-    """Fetch every open rental-price ladder, plus the side markets."""
+def fetch(today: date | None = None, limit: int = 60,
+          timeout: float = 30.0) -> dict:
+    """Fetch every open rental-price ladder, plus the side markets.
+
+    ``timeout`` is per HTTP call.  :mod:`server.feed` sets it well below the
+    default when the fetch is on a request's critical path: a live panel that
+    hangs for thirty seconds is worse than one that falls back to the snapshot
+    in five.
+    """
     today = today or datetime.now(timezone.utc).date()
-    found = _get("public-search", q="average rental price",
+    found = _get("public-search", timeout=timeout, q="average rental price",
                  limit_per_type=str(limit))
     ladders: list[dict] = []
     for ev in (found or {}).get("events", []):  # type: ignore[union-attr]
@@ -154,7 +161,7 @@ def fetch(today: date | None = None, limit: int = 60) -> dict:
     extras: list[dict] = []
     for slug in EXTRA_SLUGS:
         try:
-            evs = _get("events", slug=slug)
+            evs = _get("events", timeout=timeout, slug=slug)
         except Exception:                 # a side market is never load-bearing
             continue
         for ev in evs or []:              # type: ignore[union-attr]

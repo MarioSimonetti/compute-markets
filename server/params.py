@@ -55,20 +55,21 @@ PARAMS: list[Param] = [
     P("cost.gpu_capex", "Accelerator capex", 5_000, 60_000, 500, 35_000,
       "USD/GPU", "derived", "Cost floor",
       "8-GPU HGX H100 ~$285k, so $35.6k per GPU with server, NVLink and "
-      "networking. A bare card is $25-31k.", ("thesis",)),
+      "networking. A bare card is $25-31k.", ("thesis", "markets")),
     P("cost.gpu_life", "Economic life", 2, 8, 0.25, 6.0, "years", "measured",
       "Cost floor",
       "The life hyperscalers disclose: Alphabet 6, Oracle 6, Meta 5.5, "
-      "Amazon 5. Burry argues for three, and that argument is one drag."),
+      "Amazon 5. Burry argues for three, and that argument is one drag.",
+      ("markets",)),
     P("cost.wacc", "Cost of capital", 0.03, 0.35, 0.005, 0.13, "/yr",
       "derived", "Cost floor",
       "CoreWeave GPU term loans ~9.4% dollar-weighted, unsecured paper near "
-      "18%; a 70/30 structure blends to ~13%.", ("thesis",)),
+      "18%; a 70/30 structure blends to ~13%.", ("thesis", "markets")),
     P("cost.utilisation", "Billable utilisation", 0.40, 1.00, 0.01, 0.85,
       "fraction", "measured", "Cost floor",
       "Fixed costs spread over hours actually sold -- the most violent input "
       "in the stack. Meta's Research SuperCluster reports 83-85%.",
-      ("thesis",)),
+      ("thesis", "markets")),
     P("cost.gpu_power_w", "Board power", 300, 1_600, 25, 700, "W", "measured",
       "Cost floor", "H100 SXM board power. A B200 is nearer 1,000 W."),
     P("cost.pue", "PUE", 1.02, 2.20, 0.01, 1.20, "x", "measured", "Cost floor",
@@ -155,7 +156,8 @@ PARAMS: list[Param] = [
     P("spot.s0", "Spot now", 0.30, 8.0, 0.05, 3.05, "USD/GPU-hr", "measured",
       "Spot dynamics",
       "Silicon Data's H100 rental index printed $3.04 on 30 November 2026, "
-      "inside a $2.93-3.13 range for the month."),
+      "inside a $2.93-3.13 range for the month.",
+      ("markets",)),
     P("spot.kappa", "Mean reversion", 0.1, 8.0, 0.1, 1.4, "/yr", "judgement",
       "Spot dynamics",
       "~6-month half-life. On-demand reallocates in days, but the level that "
@@ -178,24 +180,26 @@ PARAMS: list[Param] = [
     P("spot.obs_intensity", "Generation frequency", 0.0, 3.0, 0.1, 1.00, "/yr",
       "measured", "Spot dynamics",
       "NVIDIA is on an annual cadence: Hopper 2022, Blackwell 2024, Blackwell "
-      "Ultra 2025, Vera Rubin shipping November 2026."),
+      "Ultra 2025, Vera Rubin shipping November 2026.",
+      ("markets",)),
     P("spot.obs_depth", "Generation step-down", 0.0, 0.50, 0.01, 0.15, "frac",
       "measured", "Spot dynamics",
       "One-sided loss of level on legacy capacity -- never fold this into "
       "volatility, the real risk is strictly downward. A100 rents eroded "
-      "~15-18%/yr, and the four traded chip curves imply more.", ("curve",)),
+      "~15-18%/yr, and the four traded chip curves imply more.",
+      ("curve", "markets")),
 
     # ------------------------------------------------------- forward curve
     P("curve.sharpe", "Market price of risk", -0.50, 1.00, 0.05, 0.35,
       "Sharpe", "measured", "Forward curve",
       "Positive means capacity owners dominate hedging flow and sell forward "
       "below expected spot. 0.35 is the measured commodity futures Sharpe "
-      "ratio: 0.40 over 1959-2004, 0.36 over 1871-2018.", ("curve",)),
+      "ratio: 0.40 over 1959-2004, 0.36 over 1871-2018.", ("curve", "markets")),
     P("curve.deflation", "Cost deflation", 0.0, 0.50, 0.01, 0.30, "/yr",
       "measured", "Forward curve",
       "Epoch AI: hardware performance per dollar improves ~30%/yr for leading "
       "data-centre GPUs; purchase-weighted since 2023 it is 49%/yr.",
-      ("thesis", "curve")),
+      ("thesis", "curve", "markets")),
     P("curve.buyer_wacc_spread", "Buyer capital premium", 0.0, 0.25, 0.01,
       0.10, "/yr", "derived", "Forward curve",
       "Unsecured AI-infrastructure paper near 18% against secured GPU loans "
@@ -255,46 +259,74 @@ PARAMS: list[Param] = [
     P("chip.h200_capex", "H200 capex", 10_000, 120_000, 1_000, 40_000,
       "USD/GPU", "judgement", "Chip cross-section",
       "Same die as the H100 with HBM3e, and it has traded at a modest premium. "
-      "No public invoice pins it, which is why it is on a slider."),
+      "No public invoice pins it, which is why it is on a slider.",
+      ("markets",)),
     P("chip.h200_power", "H200 board power", 300, 2_000, 50, 700, "W",
-      "measured", "Chip cross-section", "SXM board power, as the H100."),
+      "measured", "Chip cross-section", "SXM board power, as the H100.",
+      ("markets",)),
     P("chip.b200_capex", "B200 capex", 10_000, 200_000, 1_000, 70_000,
       "USD/GPU", "judgement", "Chip cross-section",
       "An 8-GPU HGX B200 system has been quoted around half a million dollars, "
-      "which is roughly $65-70k a GPU once networking is in."),
+      "which is roughly $65-70k a GPU once networking is in.",
+      ("markets",)),
     P("chip.b200_power", "B200 board power", 300, 2_000, 50, 1_000, "W",
-      "measured", "Chip cross-section", "~1 kW per Blackwell board."),
+      "measured", "Chip cross-section", "~1 kW per Blackwell board.",
+      ("markets",)),
     P("chip.b300_capex", "B300 capex", 10_000, 250_000, 1_000, 85_000,
       "USD/GPU", "judgement", "Chip cross-section",
       "Blackwell Ultra: more HBM and a higher TDP again. The traded curve is "
       "the better evidence here -- this input exists so the panel can say what "
-      "the market implies it would have to be."),
+      "the market implies it would have to be.",
+      ("markets",)),
     P("chip.b300_power", "B300 board power", 300, 2_500, 50, 1_200, "W",
-      "measured", "Chip cross-section"),
+      "measured", "Chip cross-section", views=("markets",)),
 
     # Each generation's own obsolescence: the rate at which its clearing price
     # declines beyond what the shared cost floor and the shared scarcity cycle
     # already explain.  An H100 and a B300 do not depreciate at the same rate,
-    # which is the whole reason four contracts trade rather than one -- but
-    # nothing published measures them separately, so they default to equal and
-    # the calibration reads them off each generation's own ladder.
-    P("chip.h100_decay", "H100 own obsolescence", -0.10, 0.40, 0.01, 0.0,
-      "/yr", "judgement", "Chip cross-section",
-      "Zero means this generation decays exactly as the shared cost floor and "
-      "scarcity cycle say. The traded H100 ladder implies otherwise; fit the "
-      "cross-section to measure it."),
-    P("chip.h200_decay", "H200 own obsolescence", -0.10, 0.40, 0.01, 0.0,
-      "/yr", "judgement", "Chip cross-section",
-      "Same die as the H100 with faster memory, so a similar retirement path "
-      "is plausible a priori -- but that is an expectation, not a measurement."),
-    P("chip.b200_decay", "B200 own obsolescence", -0.10, 0.40, 0.01, 0.0,
-      "/yr", "judgement", "Chip cross-section",
-      "The generation with a direct successor already shipping, which is the "
-      "textbook case for the steepest own obsolescence."),
-    P("chip.b300_decay", "B300 own obsolescence", -0.10, 0.40, 0.01, 0.0,
-      "/yr", "judgement", "Chip cross-section",
-      "Current frontier: nothing displaces it inside the traded horizon, so a "
-      "flat own-decay is the prior and the market can argue with it."),
+    # which is the whole reason four contracts trade rather than one, and
+    # nothing published measures them separately -- so these four defaults come
+    # off the traded ladders instead.
+    #
+    # They are a *conditional* fit and the distinction matters: each is the
+    # decay that minimises that generation's own basis with the shared cycle
+    # held at its derived and measured values.  The four are exactly separable,
+    # because a chip's anchor is its own cost floor times the shared multiplier
+    # and neither depends on any decay, so scanning them one at a time is the
+    # joint minimum rather than an approximation to it.  The markets tab's
+    # calibration panel then re-fits the cycle *as well*, which is a different
+    # and looser question -- it is free to trade cycle against decay, and it
+    # does, which is why its per-generation numbers differ from these.
+    #
+    # Zero for all four is still the null that makes the four curves exactly
+    # parallel.  It is one drag away and two tests pin it; it is no longer the
+    # default, because "assume no generational decay" was never a measurement
+    # and the traded board has something to say about it.
+    P("chip.h100_decay", "H100 own obsolescence", -0.10, 0.40, 0.01, 0.15,
+      "/yr", "fitted", "Chip cross-section",
+      "Read off the H100's own eight traded months, not assumed: the decay "
+      "that minimises its basis against the ladder. Its likelihood is the "
+      "flattest of the four (+8 to +22%/yr within a tenth of the optimum), "
+      "because this is the generation whose level is pinned to the index.",
+      ("markets",)),
+    P("chip.h200_decay", "H200 own obsolescence", -0.10, 0.40, 0.01, 0.18,
+      "/yr", "fitted", "Chip cross-section",
+      "Same die as the H100 with faster memory, and the traded ladder puts it "
+      "three points steeper -- close enough to be the same retirement path, "
+      "which is the a priori expectation confirmed rather than assumed.",
+      ("markets",)),
+    P("chip.b200_decay", "B200 own obsolescence", -0.10, 0.40, 0.01, 0.27,
+      "/yr", "fitted", "Chip cross-section",
+      "The steepest of the four, by a wide margin, and the generation with a "
+      "direct successor already shipping -- the textbook case. The ladder "
+      "says so on its own: +23 to +30%/yr within a tenth of the optimum.",
+      ("markets",)),
+    P("chip.b300_decay", "B300 own obsolescence", -0.10, 0.40, 0.01, 0.09,
+      "/yr", "fitted", "Chip cross-section",
+      "The flattest of the four in every fit, on both books and at every "
+      "prior weight. Current frontier: nothing displaces it inside the traded "
+      "horizon, and the market pays for that.",
+      ("markets",)),
 
     # --------------------------------------------------- structured (swing)
     P("swing.strike", "Strike", 0.50, 5.0, 0.05, 2.55, "USD/GPU-hr",

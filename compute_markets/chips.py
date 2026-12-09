@@ -43,7 +43,8 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from .curve import total_log_vol, window_weights
-from .lcoc import CostInputs, cash_cost, components, deflated_floor, lcoc
+from .lcoc import (HOURS_PER_YEAR, CostInputs, cash_cost, components,
+                   deflated_floor, lcoc)
 from .spot import SpotParams, simulate
 
 
@@ -138,6 +139,40 @@ def log_decay(y0: float, y1: float, dt: float) -> float:
     return float(100.0 * np.log(y1 / y0) / dt)
 
 
+def decay_slope(t: np.ndarray, v: np.ndarray,
+                w: np.ndarray | None = None) -> float:
+    r"""Decay of a term structure, as a weighted log-linear slope, in %/yr.
+
+    :func:`log_decay` answers the same question from the two end points, which
+    is the right thing when a curve has two of them and the wrong thing on a
+    traded board.  The far-dated contract is the thinnest one quoted -- on the
+    December 2028 H100 ladder a third of the implied *mean* rests on a fitted
+    tail -- so reading the whole generation's obsolescence off that one point
+    hangs a headline number on the least reliable quote on the screen.
+
+    This regresses :math:`\ln v` on :math:`t` across every traded month
+    instead, weighted by each quote's own precision, so a thin month moves the
+    answer in proportion to how well it is known.  Applied identically to the
+    market's medians and the model's, it keeps the comparison like for like.
+    """
+    t = np.asarray(t, dtype=float)
+    y = np.log(np.maximum(np.asarray(v, dtype=float), 1e-12))
+    good = np.isfinite(t) & np.isfinite(y)
+    if good.sum() < 2:
+        return float("nan")
+    t, y = t[good], y[good]
+    om = (np.ones_like(t) if w is None
+          else np.maximum(np.asarray(w, dtype=float)[good], 0.0))
+    if not np.any(om > 0):
+        om = np.ones_like(t)
+    tbar = float(np.sum(om * t) / np.sum(om))
+    ybar = float(np.sum(om * y) / np.sum(om))
+    var = float(np.sum(om * (t - tbar) ** 2))
+    if var <= 1e-12:
+        return float("nan")
+    return float(100.0 * np.sum(om * (t - tbar) * (y - ybar)) / var)
+
+
 def decay_grid(years: np.ndarray, mult: np.ndarray, floor: np.ndarray,
                anchor: float, sp: SpotParams, depths: np.ndarray,
                t_from: float, t_to: float, n_paths: int = 2_000,
@@ -200,13 +235,53 @@ def implied_capex(ci: CostInputs, chip: Chip, base_power: float,
     return float(max((target_lcoc - b) / max(a, 1e-12), 0.0))
 
 
-#: Defaults for the four generations that trade.  Capex and power are the only
-#: per-chip inputs, they are **judgement**, and they are on sliders for exactly
-#: that reason: no invoice for a 2026 B300 is public, and the panel's job is to
-#: show what the traded curve implies rather than to assert what it cost.
+
+def implied_utilisation(ci: CostInputs, chip: Chip, base_power: float,
+                        target_lcoc: float) -> float:
+    r"""The billable utilisation that would put a generation on that cost.
+
+    The companion to :func:`implied_capex`, and the other half of the same
+    question.  Levelised cost splits into a fixed annual charge spread over
+    however many hours get sold, and energy, which is burned only while the
+    GPU works:
+
+    .. math:: \mathrm{LCOC}(u) = \frac{F}{8760\,u} + E, \qquad
+              u = \frac{F}{8760\,(\mathrm{LCOC} - E)}
+
+    So this inverts too, in closed form, and the asymmetry in that formula is
+    the whole point: energy is a floor no amount of idling can push the cost
+    below, which is why the answer is ``nan`` when the target is under it.
+
+    Read it as the operating assumption the traded level would need in order to
+    be a cost story rather than a scarcity story.  It is a diagnostic and not a
+    forecast -- and a weak one in the cross-section, because energy is three
+    per cent of this stack, so utilisation is very nearly a common scaling of
+    all four generations and the per-chip rent multiples absorb it almost
+    exactly.
+    """
+    ci_c = chip_cost(ci, chip, base_power)
+    comp = components(ci_c)
+    fixed = (comp["Accelerator capital"] + comp["Facility capital"]
+             + comp["O&M"]) * ci_c.billable_hours()
+    room = target_lcoc - comp["Energy"]
+    if room <= 0.0 or fixed <= 0.0:
+        return float("nan")
+    return float(fixed / (HOURS_PER_YEAR * room))
+
+
+#: Defaults for the four generations that trade.  Capex and power are
+#: **judgement** and they are on sliders for exactly that reason: no invoice
+#: for a 2026 B300 is public, and the panel's job is to show what the traded
+#: curve implies rather than to assert what it cost.
+#:
+#: The own-obsolescence rates are **fitted** -- each one is the decay that
+#: minimises that generation's basis against its own traded ladder, with the
+#: shared cycle held fixed.  The dataclass still defaults to zero, so
+#: ``Chip(name, capex, power, year)`` is the null of four exactly parallel
+#: curves; these four say what the market thinks instead.
 DEFAULT_CHIPS: tuple[Chip, ...] = (
-    Chip("H100", 35_000.0, 700.0, "2022"),
-    Chip("H200", 40_000.0, 700.0, "2024"),
-    Chip("B200", 70_000.0, 1_000.0, "2024"),
-    Chip("B300", 85_000.0, 1_200.0, "2025"),
+    Chip("H100", 35_000.0, 700.0, "2022", 0.15),
+    Chip("H200", 40_000.0, 700.0, "2024", 0.18),
+    Chip("B200", 70_000.0, 1_000.0, "2024", 0.27),
+    Chip("B300", 85_000.0, 1_200.0, "2025", 0.09),
 )

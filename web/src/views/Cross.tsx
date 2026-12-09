@@ -294,9 +294,11 @@ export function CrossSectionCard({ vals, onApply }: {
             step-down would need{" "}
             {num(Math.min(...depths), 2)}–{num(Math.max(...depths), 2)} against
             the {num(d?.obs_depth, 2)} assumed, which pegs that parameter's
-            range — the wrong instrument. Drag the four{" "}
-            <i>own obsolescence</i> sliders, or press <i>Fitted</i> and let the
-            traded curves set them.
+            range — the wrong instrument. The four{" "}
+            <i>own obsolescence</i> sliders carry what each generation's own
+            ladder implies; press <i>Fitted</i> to let the traded curves set
+            the shared cycle as well, or zero all four to see the null this
+            replaced.
           </Say>
 
           <Say warn>

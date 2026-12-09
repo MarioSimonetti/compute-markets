@@ -50,7 +50,7 @@ What replaces it is production economics, in one direction:
 Nothing downstream invents a price level that the layer above it cannot account
 for. That constraint is the whole design.
 
-## Three tabs
+## Four tabs
 
 The dashboard is a terminal, not a deck: pure black ground, amber default text,
 white reserved for the numbers you are actually reading, cyan for field labels,
@@ -58,14 +58,30 @@ navy bars for panel headers, monospace throughout, and 1px rules instead of
 gutters. Density is the point — one claim per *panel*, the objections collapsed
 under each one rather than printed over it.
 
-1. **Monte Carlo** — a standalone modelling exhibit, independent of the pricing
+1. **Markets** — the live board, and the only screen on which a price I did
+   not make sets the terms. Thirty-two cash-settled Polymarket contracts across
+   four accelerator generations, pulled off the book on a 90-second TTL, each
+   one a ladder of digitals and therefore a *distribution* rather than a quote.
+   Every contract is shown against the model's own fair value, twice: with each
+   generation's level pinned to its front month, which tests the **shape** a
+   forward curve has to get right, and with nothing pinned at all — rent
+   multiple one, no traded price anywhere in the calculation — which tests the
+   **level** and is rejected. Both readings are below under *What it finds*.
+   The feed never blocks a render and falls back to the committed snapshot the
+   moment the network does; `POLYMARKET_LIVE=0` pins it to the file. The last
+   panel on the tab calibrates the model *to* the board — four shared
+   structural parameters searched under Gaussian priors, every level and
+   obsolescence rate profiled out — and then inverts the traded levels for the
+   capex and the billable utilisation that would each explain them without any
+   scarcity rent at all.
+2. **Monte Carlo** — a standalone modelling exhibit, independent of the pricing
    stack: geometric Brownian motion simulated by exact log-steps, a table that
    puts each Monte Carlo statistic beside its closed-form lognormal value and
    reports the gap in standard errors, then the equations with a bullet for
    every parameter (role, what it measures, effect of raising or lowering it),
    the assumptions and the pitfalls. Its seven inputs (`mc.*`) are read by
    nothing else.
-2. **Annex** — the framework proposed in the application letter, productionised and
+3. **Annex** — the framework proposed in the application letter, productionised and
    standing on its own: the full-cost anchor and cash-cost floor of equation (1), the
    performance-parity cap, Schwartz-Smith dynamics times an explicit obsolescence
    factor, the closed-form forward with a Bayesian band in which *structure is the
@@ -73,7 +89,7 @@ under each one rather than printed over it.
    into unhedgeable risk and model ignorance, and the wrong-way CVA. Illustrative
    parameters and synthetic evidence throughout; its inputs (`annex.*`) are read by
    nothing else.
-3. **Forward curve** — the pricing stack end to end, in reading order, with a
+4. **Forward curve** — the pricing stack end to end, in reading order, with a
    jump bar across the top rather than four separate screens:
    - *Thesis* — what a $3.05 GPU-hour is made of, the chain from invoice line
      to quote, and the one comparative static that beats any demand forecast.
@@ -91,9 +107,9 @@ under each one rather than printed over it.
    before. The jump bar navigates; it does not filter, so the chain stays
    visible joined up.
 
-`1`–`3` switch tabs, `P` opens all 124 parameters, `R` resets to the calibrated
-set. Each tab has its own URL (`#mc`, `#annex`, `#pricing`); the app opens on
-`#mc`.
+`1`–`4` switch tabs, `P` opens all 124 parameters, `R` resets to the calibrated
+set. Each tab has its own URL (`#markets`, `#mc`, `#annex`, `#pricing`); the app
+opens on `#markets`.
 
 ## An observable, after all
 
@@ -106,12 +122,24 @@ fees. A ladder of digitals is a distribution, so this is a dated, two-sided,
 cash-settled observable on the exact quantity being modelled.
 
 ```bash
-python -m server.polymarket --refresh   # re-pull; the dashboard reads the snapshot
+python -m server.polymarket --refresh   # rewrite the committed snapshot
+POLYMARKET_LIVE=0 ./run.sh              # never touch the network at all
 ```
 
-The dashboard never touches the network: it reads
+**Two ways of reading the same ladders, on purpose.** The pricing tabs read
 `data/polymarket-snapshot.json`, which carries the date it was taken, so every
-number traces to a committed file rather than to someone else's uptime.
+number in the annex and on the forward-curve screen traces to a committed file
+rather than to someone else's uptime and is still reproducible six months from
+now. The Markets tab reads the book *as it stands*, through `server/feed.py`,
+because a claim about a live market should be checkable live. That module exists
+to make the dependency safe rather than to hide it: the snapshot is the floor
+and there is no state in which it returns nothing, a stale feed schedules its
+own replacement on a worker thread instead of blocking a render, a failure is
+cooled off rather than retried in a loop, and every number carries the mode,
+fetch time and age that produced it. At the time of writing, 29 of the 32
+contracts had repriced since the snapshot was committed a week earlier, by a
+mean of 4.2% — which is the cheapest available evidence that this is a feed and
+not a picture of one.
 `compute_markets/implied.py` turns each ladder into a mean, quantiles and an
 implied log-vol — nonparametric over the quoted rungs, with a fitted lognormal
 only in the two tails, and the panel reports how much of the mean rests on that
@@ -322,8 +350,10 @@ period, batched across the whole candidate population.
 Every default is a number taken from published evidence or derived from numbers
 that are — see **[notes/calibration.md](notes/calibration.md)** for the
 parameter-by-parameter record, the sources, and the four honesty tiers
-(measured 13 / derived 6 / fitted 2 / judgement 12), which the UI shows as a
-badge on every control. Spot is Silicon Data's H100 index at **$3.04 on 30
+(measured 13 / derived 6 / fitted 6 / judgement 8), which the UI shows as a
+badge on every control. Four parameters moved from judgement to fitted when the
+traded board listed: each generation's **own obsolescence**, which used to
+default to zero and now defaults to what its own ladder implies. Spot is Silicon Data's H100 index at **$3.04 on 30
 November 2026**.
 
 - **A $3.05 GPU-hour is 55% production cost and 45% scarcity rent.** Levelised
@@ -345,6 +375,114 @@ November 2026**.
   growth (6.5/11.0 − 0.18 = 0.41/yr) plus one price fact — the index has been
   range-bound for two and a half years — so demand must be growing at about that
   rate. An equilibrium restriction, not a view.
+- **Against the traded board, the shape holds and the level does not.** Pin each
+  generation's level to its own front contract and the structural curve tracks
+  four independent traded term structures to **5.4% RMS**, with **every one of
+  the thirty-two contracts inside the model's own interquartile range** (10.2%
+  and 91% before the own-obsolescence rates were read off the ladders). Unpin
+  it — rent multiple one, every generation earning the same return over its own
+  production cost — and the error is **68% RMS** with 25% inside. The market is
+  not rejecting the structure; it is rejecting one restriction, and it says by
+  how much: κ is 1.99 for the H200, 1.59 for the B200 and 1.57 for the B300, a
+  **2.0× spread** of rent-over-cost across generations. (Figures off the
+  committed snapshot, so they reproduce; the live board moves them by a point
+  or two.)
+- **κ = 1.00 for the H100 is a basis check, not a structural one — and the
+  distinction matters.** That generation's level at *t* = 0 is the spot index
+  the model is calibrated to, so agreeing with the traded front month to 0.4%
+  tests the index basis and the monthly-average convention, not the cost-plus-
+  scarcity argument. The structural content is in the other three, whose levels
+  come from their own cost stacks with no traded price anywhere in the
+  calculation — which is exactly where κ departs from one.
+- **The market measures generational obsolescence, nothing published does, and
+  these four numbers are now the defaults.** They used to be zero — an
+  assumption dressed as a control, which made the four model curves exactly
+  parallel. Each one is now the decay that minimises that generation's basis
+  against its *own* eight traded months with the shared cycle held fixed:
+  **H100 +15, H200 +18, B200 +27, B300 +9 %/yr**. The scan is a joint minimum
+  rather than a greedy one, because a chip's anchor is its own cost floor times
+  the shared multiplier and neither depends on any decay, so the four are
+  exactly separable. What that buys across the whole board: RMS basis **10.2%
+  → 5.4%**, contracts inside the model's own interquartile range **91% →
+  100%**, back-month basis **−15…−33% → −2…−12%**. The ordering was not
+  imposed and it is the economics: the B200 has a direct successor shipping and
+  comes out steepest, the B300 is the frontier and comes out flattest, in every
+  fit on both books and at every prior weight. Zeroing all four is one drag
+  away and two tests pin the parallel-curve property so it cannot drift. Both
+  decay rates are **precision-weighted log-linear slopes over all eight traded
+  months**, not end-to-end differences: the far contract is the thinnest quote
+  on the board (a quarter of its implied mean rests on a fitted tail), and the
+  two-point estimate puts 3× more weight on it, which overstated the
+  disagreement at 23–28%/yr.
+- **What the own-decay parameter cannot absorb is curvature, and that is what
+  is left.** With the levels fitted on every contract the model's slope now
+  *overshoots* the traded one on the two older generations — −19%/yr against
+  −14, −21 against −17 — while landing on it for the two newer, −26 against −26
+  and −15 against −15. A decay is a log-linear tilt, so it moves a curve's
+  average slope but not how convex it is, and this curve is too convex: it
+  falls too steeply into the 18-month build lag and flattens too much after it.
+  The shared step-down is the wrong instrument for the same reason. That
+  residual is asserted in a test rather than left in a footnote, so closing it
+  later is visible as a change.
+- **Calibrated to the board, the fit beats a curve-fit with no economics in
+  it — and says the cycle is the part that was wrong.** Searching the four
+  shared structural parameters under Gaussian priors, with every generation's
+  level and obsolescence rate profiled out in closed form, takes the weighted
+  RMS basis to **3.1%** against **5.0%** for an unrestricted level and
+  log-linear slope per generation — 12 parameters against 8. The ladder matters
+  more than any single rung, and the panel reports all four steps: the old null
+  with no generational decay is **11.9%**, the shipped defaults are **5.1%**,
+  the benchmark line is 5.0%, and only re-solving the cycle beats it at 3.1%.
+  Quoting the fit against the null would be taking credit twice for the
+  obsolescence rates already on the rail, which is why that number is labelled
+  as the null on screen rather than as "the model". What the board
+  chooses is a faster cycle than I assumed: initial demand growth 0.42 → **0.68
+  /yr** (1.7σ, posterior 40% of prior width), the growth half-life pinned at
+  the **bottom of its range**, and the investment response 1.4 → 0.58. Two
+  caveats carried on screen rather than in a footnote. A parameter at its bound
+  is a statement about my functional form, not a measurement — the board wants
+  a demand path fading faster than this parameterisation can express. And on
+  the four December 2028 contracts held out of the search the structural fit
+  gets **17.5%** against the unrestricted line's 19.5%: it wins, by two points,
+  which is a thinner margin than the in-sample gap and the honest size of the
+  claim.
+- **Three parameters were substitutes for the missing decay, and adopting the
+  decay retires all three.** Measured against the *old* defaults, one change at
+  a time got most of the way on its own: build lag 18 → 12 months gave 4.9% RMS
+  and 100% in-IQR, the growth half-life 2.0 → 1.0 gave 6.6%, a flat 15%/yr own
+  obsolescence gave 6.4%. They were never complements — lag 12 with 12%/yr
+  obsolescence read 8.4%, worse than either alone. Now that the per-generation
+  decays are the defaults, every one of those structural moves makes the fit
+  *worse*: build lag 12 reads **10.5%** against the shipped 5.4%, half-life 1.0
+  reads 7.3%, half-life at the 0.25 the joint fit wants reads 23.5%. That is
+  the cleanest evidence available that the decay was the right parameter to
+  move and the cycle was not — four descriptions of one missing tilt, and only
+  one of them had an observable behind it.
+- **Lower GPU utilisation is the right instinct about the level and the wrong
+  one about the curve.** Only energy — 3% of this stack — is independent of how
+  many hours get sold, so every other term is a fixed annual charge divided by
+  billable hours. Invert each traded front month at rent multiple one: the H100
+  needs **85.2%** against the 85% assumed, which is the control rather than a
+  result (it is the pinned generation), while the H200, B200 and B300 need
+  **42%, 53% and 54%** — half the year idle. Take it seriously and the level
+  error falls **68% → 50% RMS**, a quarter of it gone. Two things it does not
+  buy. It does not fix the term structure; it makes it worse, 5.4% → 7.7%,
+  because a dearer floor feeds back through the equilibrium. And it leaves the
+  1.99× rent spread where it was, to within **0.16%**, because it is a
+  near-common scaling of all four cost stacks. Which is the actual result: the
+  cross-section cannot choose between idle silicon and scarcity rent, and the
+  tab says so instead of picking one. `cost.utilisation` therefore stays at the
+  *measured* 0.85 — Meta's Research SuperCluster reports 83–85% — and the
+  inversion is reported beside it as a question for an operator, not answered
+  from a price.
+- **The cross-section identifies the cycle and is *exactly* blind to the cost
+  side.** κ_c is the traded front month over LCOC_c(0)·m(0) with m shared
+  across generations, so any parameter entering only through m cancels out of
+  the *ratio* of two rent multiples. Cost deflation, demand growth, the growth
+  half-life, the build lag, the rent threshold and the scarcity convexity all
+  move the whole board and leave the 1.99× spread unchanged to five decimal
+  places. Two tests assert it, so if the claim ever stops holding the suite
+  fails rather than the copy quietly lying.
 - **The independence assumption understates CVA by 82%.** Selling compute
   forward to a venture-funded buyer is wrong-way risk (1.82×) — default becomes
   more likely exactly where the claim is largest. Buying from them is
@@ -387,6 +525,8 @@ November 2026**.
   | `/api/risk` | 3 ms | parameter ensemble (nested MC, memoised) |
   | `/api/sweep` | 104 ms cold, cached after | six full re-solves against the supply ceiling |
   | `/api/implied` | 1 ms warm | the traded ladders, and the model on their axis |
+  | `/api/markets` | 240 ms cold, cached | the live board: 32 contracts against the model, both anchorings |
+  | `/api/markets/calibrate` | 550 ms cold, 3 ms warm | the same board fitted to itself, plus the cost-side inversion |
   | `/api/cross` | 280 ms cold, cached | four generations, and the step-down inversion |
   | `/api/quote` | 106 ms | two-sided quote and the credit charge |
   | `/api/structured` | 275 ms | swing lattice and the flexibility sweep |
@@ -409,7 +549,7 @@ only, so desk-policy sliders are cache hits.
 python -m unittest discover -s tests -t .
 ```
 
-136 tests, mostly identities where the right answer is known independently of the
+187 tests, mostly identities where the right answer is known independently of the
 model. Two caught real bugs:
 
 - **Zero-flex swing must reproduce the forward exactly.** It did not — a uniform

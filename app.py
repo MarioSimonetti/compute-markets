@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 
+from server import feed
 from server.api import create_app
 
 
@@ -24,7 +25,13 @@ def main() -> None:
     args = ap.parse_args()
 
     app = create_app()
-    print(f"Serving on http://{args.host}:{args.port}")
+    # The first visitor should already see live prices on the markets tab, so
+    # the pull starts here on a worker thread rather than on their request.
+    # Deliberately not in `create_app`: constructing an app should not open a
+    # socket, or every test that builds one becomes a network test.
+    feed.start()
+    print(f"Serving on http://{args.host}:{args.port}"
+          + ("" if feed.enabled() else "  (POLYMARKET_LIVE=0: snapshot only)"))
     app.run(host=args.host, port=args.port, debug=args.debug,
             threaded=True)
 

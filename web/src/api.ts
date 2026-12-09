@@ -50,6 +50,17 @@ async function post<T>(route: string, body: Vals, signal: AbortSignal): Promise<
   return r.json();
 }
 
+/** A POST you fire yourself, for an action rather than a subscription. */
+export async function postJSON<T>(route: string, body: Vals): Promise<T> {
+  const r = await fetch(route, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`${route}: HTTP ${r.status}`);
+  return r.json() as Promise<T>;
+}
+
 export interface Result<T> {
   data: T | null;
   loading: boolean;
@@ -62,8 +73,13 @@ export interface Result<T> {
  * is: the cheap ones fire while the handle is still moving, the swing lattice
  * waits until it stops.  It is the same trade the Dash version made with
  * `updatemode="drag"` versus `"mouseup"`.
+ *
+ * `nonce` is a dependency and nothing else: bumping it re-asks the same
+ * question with the same body.  The markets tab needs that, because its answer
+ * can change without any parameter moving -- there, the book does the moving.
  */
-export function useEndpoint<T>(route: string, vals: Vals, delay = 90): Result<T> {
+export function useEndpoint<T>(route: string, vals: Vals, delay = 90,
+                               nonce = 0): Result<T> {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +110,7 @@ export function useEndpoint<T>(route: string, vals: Vals, delay = 90): Result<T>
       cancelled = true;
       clearTimeout(t);
     };
-  }, [route, body, delay]);
+  }, [route, body, delay, nonce]);
 
   return { data, loading, error };
 }
@@ -219,6 +235,137 @@ export interface Implied {
     sigma_1y_label: string; lambda_1y_median: number; lambda_1y_mean: number;
     decline_market_pa: number; decline_model_pa: number; liquidity: number;
     volume: number; n_ladders: number;
+  };
+}
+
+/* ------------------------------------------------- the live traded board */
+
+export interface MarketPoint {
+  label: string;
+  month: string;
+  t: number; t1: number; t2: number;
+  n_rungs: number; liquidity: number; volume: number;
+  /** The market, on its own terms. */
+  market: number; market_q25: number; market_q75: number;
+  market_bid: number; market_ask: number; market_mean: number;
+  market_sigma: number; assumed_share: number;
+  /** The raw ladder, and the model put on its strikes. */
+  strikes: number[];
+  market_surv: Arr; model_surv: Arr; model_surv_pin: Arr;
+  /** The same contract in the committed snapshot, and the move since. */
+  was: number | null; move: number | null;
+  /** The model standing on its own: rent multiple one, no traded input. */
+  model: number; model_q25: number; model_q75: number;
+  forward: number; model_sigma: number;
+  /** The same model with this generation's level pinned to its front month. */
+  model_pin: number; model_pin_q25: number; model_pin_q75: number;
+  forward_pin: number;
+  basis: number; basis_pin: number; lam: number;
+  inside: boolean; inside_pin: boolean;
+}
+
+export interface MarketChip {
+  chip: string; launched: string; capex: number; power: number;
+  lcoc: number; cash: number; decay: number;
+  anchor: number; anchor_market: number; kappa_implied: number;
+  rent_share: number;
+  years: number[];
+  curve: Arr; forward_curve: Arr; floor_curve: Arr;
+  curve_pin: Arr; forward_pin: Arr;
+  market_years: number[]; market_curve: Arr;
+  points: MarketPoint[];
+  /** Weighted log-linear slope over every traded month, %/yr. */
+  market_decay: number; model_decay: number;
+  /** The two-point version the cross-section tab reports. */
+  market_decay_ends: number; model_decay_ends: number;
+  basis_front: number; basis_1y: number; basis_1y_label: string;
+  basis_back: number;
+  rms_basis: number; mean_abs: number;
+  liquidity: number; volume: number; n_points: number; n_rungs: number;
+  /** The levelised cost that would bring this generation's multiple to one. */
+  cost_target: number; implied_capex: number; implied_util: number | null;
+}
+
+/** What the traded levels say about the cost stack -- see `cost_side_block`. */
+export interface CostSide {
+  util: number;
+  kappa_spread: number | null;
+  rows: {
+    chip: string; lcoc: number; target: number; kappa: number;
+    capex: number; implied_capex: number; capex_lift: number | null;
+    util: number; implied_util: number | null; util_drop: number | null;
+    feasible: boolean;
+  }[];
+}
+
+export interface MarketFit {
+  on: boolean;
+  prior_weight: number;
+  rmse: number; rmse_prior: number;
+  rmse_uncalibrated: number; rmse_free: number;
+  n_params: number; n_params_free: number;
+  chi2: number; chi2_prior: number;
+  penalty: number; n_obs: number; evals: number;
+  holdout: { contracts: string[]; n: number;
+    error: number; error_free: number } | null;
+  patch: Record<string, number>;
+  params: { key: string; label: string; unit: string; note: string;
+    prior: number; value: number; prior_sd: number; post_sd: number;
+    pinned: boolean }[];
+  /** Generation order, as the fit profiled them. */
+  chips: string[];
+  level: Record<string, number>;
+  obsolescence: Record<string, number>;
+  residual: number[];
+  /** The whole board again, with every fitted number applied. */
+  fitted: {
+    summary: Markets["summary"];
+    chips: { chip: string; years: number[]; curve_pin: Arr;
+      market_years: number[]; market_curve: Arr;
+      model_decay: number; market_decay: number;
+      rms_basis: number; basis_back: number;
+      points: { label: string; t: number; market: number;
+        model_pin: number; basis_pin: number; inside_pin: boolean }[] }[];
+  };
+}
+
+export interface FeedInfo {
+  mode: "live" | "snapshot" | "off";
+  live: boolean;
+  rev: number;
+  fetched: string; as_of: string; checked: string;
+  age_s: number | null;
+  error: string;
+  elapsed_ms: number;
+  refreshing: boolean;
+  enabled: boolean;
+  ttl_s: number;
+  n_ladders: number;
+  source: string; index: string;
+  snapshot_as_of: string;
+  extras: { slug: string; question: string; outcome: string;
+    probability: number; liquidity: number }[];
+}
+
+export interface Markets {
+  ms: number;
+  horizon: number; sharpe: number; obs_depth: number;
+  chips: MarketChip[];
+  feed: FeedInfo;
+  cost_side: CostSide;
+  /** Only on `/api/markets/calibrate`. */
+  fit?: MarketFit;
+  summary: {
+    n_points: number; n_rungs: number; n_chips: number;
+    liquidity: number; volume: number;
+    rms_basis: number; mean_abs: number; rms_level: number;
+    hit: number; hit_pin: number;
+    worst: { chip: string; label: string; basis_pin: number;
+      basis: number } | null;
+    lam_1y: number | null;
+    move_mean_abs: number | null; move_max: number | null;
+    n_moved: number;
+    kappa_spread: number | null;
   };
 }
 

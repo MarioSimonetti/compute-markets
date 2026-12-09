@@ -19,6 +19,7 @@ route                warm    contents
 ``/api/structured``  ~240 ms swing lattice and the flexibility sweep
 ``/api/risk``        ~40 ms  parameter ensemble (nested MC, memoised)
 ``/api/implied``     ~15 ms  the traded market's implied distributions
+``/api/markets``     ~90 ms  the live board: every contract against the model
 ``/api/cross``       ~320 ms four generations against one scarcity cycle
 ``/api/mc``          ~30 ms  standalone GBM Monte Carlo vs its closed form
 ===================  ======  ==========================================
@@ -48,8 +49,10 @@ from compute_markets import quote as QT
 from compute_markets import structured as ST
 from compute_markets import uq as UQ
 from compute_markets.curve import strip_price, window_weights
-from compute_markets.lcoc import components, sensitivity
+from compute_markets.lcoc import (components, deflated_floor,
+                                  sensitivity)
 
+from . import feed
 from . import polymarket
 
 from . import params as P
@@ -555,6 +558,411 @@ def _width(post: dict, grid: np.ndarray, at: float) -> float:
         if post["median"][i] > 0 else 0.0
 
 
+# ----------------------------------------------------------------- markets
+def chip_specs(v: dict[str, float]) -> tuple[CH.Chip, ...]:
+    """The four traded generations, as the sliders currently describe them.
+
+    The base cost stack *is* the H100, so its capex and board power come from
+    the cost-floor group rather than from a per-chip one; every other
+    per-generation input is a parameter in its own right, which is what puts
+    them in the cache key instead of smuggling them past it.
+    """
+    return (CH.Chip("H100", float(v["cost.gpu_capex"]),
+                    float(v["cost.gpu_power_w"]), "2022",
+                    float(v["chip.h100_decay"])),) + tuple(
+        CH.Chip(name, float(v[f"chip.{name.lower()}_capex"]),
+                float(v[f"chip.{name.lower()}_power"]), launched,
+                float(v[f"chip.{name.lower()}_decay"]))
+        for name, launched in (("H200", "2024"), ("B200", "2024"),
+                               ("B300", "2025")))
+
+
+@lru_cache(maxsize=1)
+def snapshot_medians() -> dict[tuple[str, str], float]:
+    """What each contract was quoted at when the snapshot file was written.
+
+    Market side only: nothing in the model depends on it.  It exists so a live
+    quote can be shown against a dated one and the tab can say how far the
+    book has actually moved, which is the cheapest evidence that this is a
+    feed rather than a picture of one.
+    """
+    return {(l.chip, l.month): float(IM.implied(l)["median"])
+            for l in IM.from_snapshot(SNAPSHOT)}
+
+
+@lru_cache(maxsize=8)
+def markets_view(sc, specs: tuple[CH.Chip, ...],
+                 lads: tuple[IM.Ladder, ...]) -> dict:
+    r"""Every traded contract on the board, against the model's fair value.
+
+    Two comparisons, because they answer different questions and only one of
+    them is usually worth making.
+
+    **Level.**  Each generation's fair value is built from its own cost stack
+    carried by the *shared* scarcity multiplier
+    :math:`m(t) = \theta(t)/\mathrm{LCOC}(t)`, with the rent multiple
+    :math:`\kappa_c = 1`.  No traded price enters it anywhere -- this is the
+    model standing on its own, and the ratio
+
+    .. math:: \kappa_c^{\text{mkt}}
+              = \frac{\text{market front median}}
+                     {\mathrm{LCOC}_c(0)\, m(0)}
+
+    is then a *measurement* of how much more rent over production cost the
+    market pays for one generation than for another.  The restriction
+    :math:`\kappa_c = 1` is a null hypothesis and the market rejects it loudly,
+    which is the single most informative number on this screen.
+
+    **Shape.**  Each generation's level is pinned to its own front contract, so
+    what remains is the term structure -- the part a forward curve actually has
+    to get right.  This costs nothing extra: the spot recursion is affine in
+    logs with weights that sum to one, so scaling :math:`\theta` and
+    :math:`S_0` by the same constant scales every path by it exactly, and the
+    forward with them.  The pinned curve is therefore the unpinned one times
+    :math:`\kappa_c^{\text{mkt}}`, to floating point, rather than a second
+    simulation.
+
+    Memoised on the scenario, the chip specs and the ladders themselves, so a
+    refreshed feed invalidates it and an unchanged one does not.
+    """
+    res = solve(sc)
+    years, eq = res["years"], res["eq"]
+    mult = CH.scarcity_multiplier_path(eq["price"], res["floor"])
+    horizon = float(years[-1])
+    was = snapshot_medians()
+
+    chips: list[dict] = []
+    basis: list[float] = []
+    basis_pin: list[float] = []
+    moves: list[float] = []
+    lam_1y: list[float] = []
+    inside = inside_pin = 0
+    worst: dict | None = None
+
+    for chip in specs:
+        mine = [l for l in lads if l.chip == chip.name and l.t1 <= horizon]
+        if not mine:
+            continue
+        ci_c = CH.chip_cost(sc.ci, chip, sc.ci.gpu_power_w)
+        floor_c = deflated_floor(ci_c, years, sc.cp.deflation)
+        anchor = float(floor_c[0] * mult[0])        # kappa = 1 by construction
+        cv = CH.chip_curve(sc.ci, chip, sc.ci.gpu_power_w, years, mult, anchor,
+                           sc.sp, sc.cp.sharpe, sc.cp.deflation,
+                           decay=chip.decay)
+        paths = np.asarray(cv["paths"])
+        fwd_path = np.asarray(cv["forward"])
+        front = IM.implied(mine[0])
+        kappa = float(front["median"]) / max(anchor, 1e-9)
+        target_lcoc = float(front["median"]) / max(float(mult[0]), 1e-9)
+
+        pts: list[dict] = []
+        for lad in mine:
+            t2 = min(lad.t2, horizon)
+            mk = IM.implied(lad)
+            w = window_weights(years, lad.t1, t2)
+            x = paths @ w
+            q = np.quantile(x, [0.25, 0.5, 0.75])
+            lv = float(np.std(np.log(np.maximum(x, 1e-9))))
+            fwd = float(fwd_path @ w)
+            mm = float(mk["median"])
+            md, mdp = float(q[1]), float(q[1]) * kappa
+            b = 100.0 * (mm / max(md, 1e-9) - 1.0)
+            bp = 100.0 * (mm / max(mdp, 1e-9) - 1.0)
+            basis.append(b)
+            basis_pin.append(bp)
+            inside += int(float(q[0]) <= mm <= float(q[2]))
+            inside_pin += int(float(q[0]) * kappa <= mm <= float(q[2]) * kappa)
+            lam = IM.premium_from_market(mm, fwd * kappa, lv)
+            if abs((0.5 * (lad.t1 + t2)) - 1.0) < 0.2 and math.isfinite(lam):
+                lam_1y.append(lam)
+            before = was.get((lad.chip, lad.month))
+            move = (100.0 * (mm / before - 1.0)
+                    if before and before > 0 else None)
+            if move is not None:
+                moves.append(move)
+            row = {
+                "label": lad.label, "month": lad.month,
+                "t": f(0.5 * (lad.t1 + t2)), "t1": f(lad.t1), "t2": f(t2),
+                "n_rungs": lad.n, "liquidity": f(lad.liquidity),
+                "volume": f(lad.volume),
+                # The market, on its own terms: the median of the implied
+                # distribution, the interquartile range it prices, and the
+                # width the book itself puts on that median.
+                "market": f(mm),
+                "market_q25": f(mk["q25"]), "market_q75": f(mk["q75"]),
+                "market_bid": f(mk["median_bid"]),
+                "market_ask": f(mk["median_ask"]),
+                "market_mean": f(mk["mean"]),
+                "market_sigma": f(mk["sigma"]),
+                "assumed_share": f(mk["assumed_share"]),
+                # The raw object every number above is derived from, so the
+                # screen never has to be taken on trust about what a ladder of
+                # digitals is.  The model is put on the market's own strikes
+                # beside it: a mean is one number and two models can agree on
+                # it while disagreeing about everything else, where the ladder
+                # tests the shape -- the part nothing else observes.
+                "strikes": a(np.asarray(lad.strikes)),
+                "market_surv": a(np.asarray(mk["market_surv"])),
+                "model_surv": a(IM.model_survival(x, np.asarray(lad.strikes))),
+                "model_surv_pin": a(IM.model_survival(
+                    x * kappa, np.asarray(lad.strikes))),
+                "was": f(before) if before else None,
+                "move": f(move) if move is not None else None,
+                # The model, twice: standing on its own, and pinned.
+                "model": f(md), "model_q25": f(q[0]), "model_q75": f(q[2]),
+                "forward": f(fwd), "model_sigma": f(lv),
+                "model_pin": f(mdp),
+                "model_pin_q25": f(float(q[0]) * kappa),
+                "model_pin_q75": f(float(q[2]) * kappa),
+                "forward_pin": f(fwd * kappa),
+                "basis": f(b), "basis_pin": f(bp),
+                "lam": f(lam),
+                "inside": bool(float(q[0]) <= mm <= float(q[2])),
+                "inside_pin": bool(float(q[0]) * kappa <= mm
+                                   <= float(q[2]) * kappa),
+            }
+            pts.append(row)
+            if worst is None or abs(bp) > abs(worst["basis_pin"] or 0.0):
+                worst = {"chip": chip.name, "label": lad.label,
+                         "basis_pin": f(bp), "basis": f(b)}
+
+        spline_t, spline_v = IM.term_spline(
+            np.array([p["t"] for p in pts], dtype=float),
+            np.array([p["market"] for p in pts], dtype=float))
+        dt = max((pts[-1]["t"] or 0.0) - (pts[0]["t"] or 0.0), 1e-9)
+        own = [p["basis_pin"] or 0.0 for p in pts]
+        ts = np.array([p["t"] or 0.0 for p in pts], dtype=float)
+        mkt_med = np.array([p["market"] or 0.0 for p in pts], dtype=float)
+        mdl_med = np.array([p["model"] or 0.0 for p in pts], dtype=float)
+        # Inverse variance of ln(median), from the book's own width on it.  The
+        # floor matters: front-month books quote a fifth of a cent wide, and
+        # without it the December contract would take essentially all of the
+        # weight and the slope would be a two-point estimate again by a longer
+        # route.
+        rel = np.array([
+            max(((p["market_ask"] or 0.0) - (p["market_bid"] or 0.0))
+                / max(p["market"] or 1e-9, 1e-9), 0.005) for p in pts])
+        wts = 1.0 / np.square(rel)
+        one_year = min(pts, key=lambda p: abs((p["t"] or 0.0) - 1.0))
+        median_path = np.median(paths, axis=0)
+        chips.append({
+            "chip": chip.name, "launched": chip.launched,
+            "capex": f(chip.capex), "power": f(chip.power_w),
+            "lcoc": f(cv["lcoc"]), "cash": f(cv["cash"]),
+            "decay": f(100.0 * chip.decay),
+            "anchor": f(anchor), "anchor_market": f(front["median"]),
+            "kappa_implied": f(kappa),
+            # The two cost-side readings of the same gap.  kappa_c says the
+            # traded level is 1.8x the modelled one; these say what would have
+            # to be true of the cost stack for it to be 1.0x instead -- and
+            # they are diagnostics precisely because the cross-section cannot
+            # choose between them.  The target is the generation's own levelised
+            # cost under kappa = 1: the traded front month over the shared
+            # scarcity multiplier.
+            "cost_target": f(target_lcoc),
+            "implied_capex": f(CH.implied_capex(
+                sc.ci, chip, sc.ci.gpu_power_w, target_lcoc)),
+            "implied_util": f(CH.implied_utilisation(
+                sc.ci, chip, sc.ci.gpu_power_w, target_lcoc)),
+            "rent_share": f(100.0 * (1.0 - float(cv["lcoc"])
+                                     / max(float(front["median"]), 1e-9))),
+            "years": a(years),
+            "curve": a(median_path), "forward_curve": a(fwd_path),
+            "floor_curve": a(floor_c),
+            "curve_pin": a(median_path * kappa),
+            "forward_pin": a(fwd_path * kappa),
+            "market_years": a(spline_t), "market_curve": a(spline_v),
+            "points": pts,
+            # Read off the whole term structure rather than its two ends.
+            # The far contract is the thinnest quote on the board, and the
+            # generational decay rate is one of the two numbers this screen
+            # exists to report -- it should not rest on it alone.  Each month
+            # is weighted by its own quoted precision, and the model's medians
+            # get the identical treatment so the comparison stays like for
+            # like.
+            "market_decay": f(CH.decay_slope(ts, mkt_med, wts)),
+            "model_decay": f(CH.decay_slope(ts, mdl_med, wts)),
+            # The two-point version as well, because it is what the
+            # cross-section tab reports and the two should be reconcilable on
+            # screen rather than quietly different.
+            "market_decay_ends": f(CH.log_decay(pts[0]["market"] or 0.0,
+                                                pts[-1]["market"] or 0.0, dt)),
+            "model_decay_ends": f(CH.log_decay(pts[0]["model"] or 0.0,
+                                               pts[-1]["model"] or 0.0, dt)),
+            "basis_front": pts[0]["basis_pin"],
+            "basis_1y": one_year["basis_pin"],
+            "basis_1y_label": one_year["label"],
+            "basis_back": pts[-1]["basis_pin"],
+            "rms_basis": f(float(np.sqrt(np.mean(np.square(own))))),
+            "mean_abs": f(float(np.mean(np.abs(own)))),
+            "liquidity": f(sum(p["liquidity"] or 0.0 for p in pts)),
+            "volume": f(sum(p["volume"] or 0.0 for p in pts)),
+            "n_points": len(pts),
+            "n_rungs": sum(p["n_rungs"] for p in pts),
+        })
+
+    n = max(len(basis), 1)
+    return {
+        "horizon": f(horizon),
+        "sharpe": f(sc.cp.sharpe),
+        "obs_depth": f(sc.sp.obs_depth),
+        "chips": chips,
+        "summary": {
+            "n_points": len(basis),
+            "n_rungs": sum(c["n_rungs"] for c in chips),
+            "n_chips": len(chips),
+            "liquidity": f(sum(c["liquidity"] or 0.0 for c in chips)),
+            "volume": f(sum(c["volume"] or 0.0 for c in chips)),
+            "rms_basis": f(float(np.sqrt(np.mean(np.square(basis_pin or [0.0]))))),
+            "mean_abs": f(float(np.mean(np.abs(basis_pin or [0.0])))),
+            "rms_level": f(float(np.sqrt(np.mean(np.square(basis or [0.0]))))),
+            "hit": f(100.0 * inside / n),
+            "hit_pin": f(100.0 * inside_pin / n),
+            "worst": worst,
+            "lam_1y": f(float(np.mean(lam_1y))) if lam_1y else None,
+            "move_mean_abs": f(float(np.mean(np.abs(moves)))) if moves else None,
+            "move_max": (f(max(moves, key=abs)) if moves else None),
+            "n_moved": sum(1 for m in moves if abs(m) > 0.5),
+            "kappa_spread": f(
+                max(c["kappa_implied"] or 0.0 for c in chips)
+                / max(min(c["kappa_implied"] or 1e9 for c in chips), 1e-9))
+            if chips else None,
+        },
+    }
+
+
+@lru_cache(maxsize=8)
+def markets_fit(sc, specs: tuple[CH.Chip, ...], lads: tuple[IM.Ladder, ...],
+                prior_weight: float) -> CA.Fit:
+    """Calibrate the shared cycle to the *live* board.
+
+    The cross-section tab fits the committed snapshot, deliberately: it is a
+    reproducible exhibit and it should read the same in a year.  This fits
+    whatever is on the screen, which is the only version of the question worth
+    asking out loud -- the market has moved since the snapshot and a
+    calibration that cannot see the move is a calibration of a file.
+
+    Memoised on the scenario, the chips and the ladders, so the feed's
+    revision invalidates it and a slider that the fit does not depend on does
+    not.
+    """
+    years = np.arange(sc.horizon_months + 1) / 12.0
+    return CA.fit(sc.ci, sc.ms, sc.sp, sc.cp, years, sc.s0,
+                  CA.build_targets(list(lads), float(years[-1])),
+                  prior_weight=float(prior_weight))
+
+
+def cost_side_block(mv: dict, sc) -> dict:
+    r"""What the traded levels say about the cost stack, and why it is weak.
+
+    The per-generation rent multiple :math:`\kappa_c` is the traded front month
+    over the modelled one, and the modelled one is
+    :math:`\mathrm{LCOC}_c(0)\,m(0)` where :math:`m` is shared.  So
+
+    .. math:: \frac{\kappa_{c}}{\kappa_{c'}}
+              = \frac{\theta^{\mathrm{mkt}}_{c}(0)/\theta^{\mathrm{mkt}}_{c'}(0)}
+                     {\mathrm{LCOC}_c(0)/\mathrm{LCOC}_{c'}(0)}
+
+    and every market-wide parameter -- demand growth, build lag, scarcity
+    convexity, cost deflation, billable utilisation -- cancels out of it
+    exactly.  The spread of rent multiples across generations is therefore
+    **invariant** to the whole structural layer, by construction, and the only
+    things that can move it are per-chip cost inputs.  Which is the honest
+    answer to "what does the market imply about utilisation": in the
+    cross-section, nothing, unless the utilisation is allowed to differ by
+    generation, and then it implies a great deal.
+
+    This block reports that inversion rather than hiding it: for each
+    generation, the capex and the billable utilisation that would each, on
+    their own, bring its rent multiple to one.
+    """
+    rows = []
+    for c in mv["chips"]:
+        u = c["implied_util"]
+        rows.append({
+            "chip": c["chip"], "lcoc": c["lcoc"],
+            "target": c["cost_target"], "kappa": c["kappa_implied"],
+            "capex": c["capex"], "implied_capex": c["implied_capex"],
+            "capex_lift": (f(100.0 * (c["implied_capex"] / c["capex"] - 1.0))
+                           if c["capex"] else None),
+            "util": f(sc.ci.utilisation),
+            "implied_util": u,
+            "util_drop": (f(100.0 * (u - sc.ci.utilisation))
+                          if u is not None else None),
+            "feasible": bool(u is not None and 0.0 < u <= 1.0),
+        })
+    return {"rows": rows, "util": f(sc.ci.utilisation),
+            "kappa_spread": mv["summary"]["kappa_spread"]}
+
+
+def feed_block(fd: feed.Feed) -> dict:
+    """The feed's provenance, which travels with every number it produced."""
+    d = fd.data
+    return {
+        "mode": fd.mode, "live": fd.live, "rev": fd.rev,
+        "fetched": fd.fetched_utc, "as_of": fd.as_of,
+        "checked": fd.checked_utc,
+        "age_s": f(fd.age_s) if fd.age_s is not None else None,
+        "error": fd.error, "elapsed_ms": f(fd.elapsed_ms),
+        "refreshing": fd.refreshing, "enabled": feed.enabled(),
+        "ttl_s": f(feed.TTL),
+        "n_ladders": fd.n_ladders,
+        "source": str(d.get("source", "")),
+        "index": str((d.get("ladders") or [{}])[0].get("index", "")),
+        "snapshot_as_of": str(SNAPSHOT.get("as_of_date", "")),
+        "extras": d.get("extras", []),
+    }
+
+
+def markets_payload(fd: feed.Feed,
+                    prior_weight: float | None = None) -> dict:
+    """One response: the board, plus where its prices came from.
+
+    With ``prior_weight`` set it carries the calibration as well, and the board
+    *twice*: as assumed, and with every fitted number applied.  Two boards
+    rather than a before-and-after summary because the claim being made is
+    about thirty-two contracts and it should be checkable on all of them.
+    """
+    v = vals()
+    lads = tuple(IM.from_snapshot(fd.data))
+    sc, specs = scenario(v), chip_specs(v)
+    mv = markets_view(sc, specs, lads)
+    out = dict(mv)
+    out["feed"] = feed_block(fd)
+    out["cost_side"] = cost_side_block(mv, sc)
+    if prior_weight is not None and lads:
+        ft = markets_fit(sc, specs, lads, float(prior_weight))
+        v2 = P.clean({**v, **ft.patch()})
+        sc2, specs2 = scenario(v2), chip_specs(v2)
+        mv2 = markets_view(sc2, specs2, lads)
+        out["fit"] = {
+            **fit_block(ft, prior_weight),
+            "chips": list(ft.chips),
+            "level": {k: f(x) for k, x in ft.level.items()},
+            "obsolescence": {k: f(x) for k, x in ft.obsolescence.items()},
+            "residual": [f(x) for x in ft.residual],
+            "fitted": {
+                "summary": mv2["summary"],
+                "chips": [{"chip": c["chip"], "years": c["years"],
+                           "curve_pin": c["curve_pin"],
+                           "market_years": c["market_years"],
+                           "market_curve": c["market_curve"],
+                           "model_decay": c["model_decay"],
+                           "market_decay": c["market_decay"],
+                           "rms_basis": c["rms_basis"],
+                           "basis_back": c["basis_back"],
+                           "points": [{"label": p["label"], "t": p["t"],
+                                       "market": p["market"],
+                                       "model_pin": p["model_pin"],
+                                       "basis_pin": p["basis_pin"],
+                                       "inside_pin": p["inside_pin"]}
+                                      for p in c["points"]]}
+                          for c in mv2["chips"]],
+            },
+        }
+    return out
+
+
 # ---------------------------------------------------------------- the routes
 def create_app() -> Flask:
     app = Flask(__name__, static_folder=None)
@@ -879,25 +1287,59 @@ def create_app() -> Flask:
         out["ms"] = round(tm.ms, 1)
         return jsonify(out)
 
+    # --------------------------------------------------------------- markets
+    @app.post("/api/markets")
+    def markets():
+        """The live board: every traded contract against the model.
+
+        Never blocks on the network.  A feed past its TTL schedules its own
+        replacement and this request is served from what is already in hand,
+        so a slider drag costs a solve and not an HTTP round trip; the fresher
+        quotes arrive on the next poll a second or two later.
+        """
+        with Timer() as tm:
+            out = markets_payload(feed.get())
+        out["ms"] = round(tm.ms, 1)
+        return jsonify(out)
+
+    @app.post("/api/markets/calibrate")
+    def markets_calibrate():
+        """Fit the shared cycle to the live board and return both boards.
+
+        Served on its own route, not folded into ``/api/markets``, because the
+        board is polled on a heartbeat and answers in single-digit
+        milliseconds; a search over four parameters answers in a few hundred,
+        and a screen that refreshes itself should not pay for one until it is
+        asked to.
+        """
+        with Timer() as tm:
+            raw = request.get_json(silent=True) or {}
+            pw = float(raw.get("prior_weight", 1.0))
+            out = markets_payload(feed.get(), prior_weight=max(pw, 0.0))
+        out["ms"] = round(tm.ms, 1)
+        return jsonify(out)
+
+    @app.post("/api/markets/refresh")
+    def markets_refresh():
+        """Pull the book now and wait for it -- the refresh button.
+
+        The one place that blocks, because a button that returns before
+        anything has changed is a button that looks broken.  A failed pull
+        still returns a board: the previous feed, or the committed snapshot,
+        with the error attached.
+        """
+        with Timer() as tm:
+            out = markets_payload(feed.get(block=True, force=True))
+        out["ms"] = round(tm.ms, 1)
+        return jsonify(out)
+
     # ----------------------------------------------------------- cross-section
     @app.post("/api/cross")
     def cross():
         """Four traded chip curves against four cost stacks."""
         with Timer() as tm:
             v = vals()
-            # The base cost stack is the H100 by construction; every other
-            # per-generation input is part of the cache key, so moving a capex
-            # or an obsolescence slider invalidates the solve rather than
-            # being smuggled past it.
-            specs = (CH.Chip("H100", sc_capex := float(v["cost.gpu_capex"]),
-                             float(v["cost.gpu_power_w"]), "2022",
-                             float(v["chip.h100_decay"])),) + tuple(
-                CH.Chip(name, float(v[f"chip.{name.lower()}_capex"]),
-                        float(v[f"chip.{name.lower()}_power"]), launched,
-                        float(v[f"chip.{name.lower()}_decay"]))
-                for name, launched in (("H200", "2024"), ("B200", "2024"),
-                                       ("B300", "2025")))
-            del sc_capex
+            specs = chip_specs(v)
             raw = request.get_json(silent=True) or {}
             pw = (max(float(raw.get("prior_weight", 1.0)), 0.0)
                   if raw.get("fit") else None)

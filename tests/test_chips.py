@@ -158,12 +158,34 @@ class CrossEndpointTest(unittest.TestCase):
         self.assertAlmostEqual(h100["kappa"], 1.0, delta=0.05)
         self.assertAlmostEqual(h100["implied_capex"], h100["capex"], delta=500.0)
 
-    def test_the_model_decays_at_one_rate_and_the_market_does_not(self) -> None:
-        model = {round(c["model_decay"], 3) for c in self.d["chips"]}
+    def test_the_traded_generations_do_not_share_one_decay_rate(self) -> None:
+        """The observation the per-generation parameter exists to carry.
+
+        The *model* no longer decays at one rate either -- the four defaults
+        are read off the four ladders -- so the null has to be constructed to
+        be tested, which the companion below does.  What stands on its own is
+        the market side: it is not a function of any parameter here, and it
+        spreads."""
         market = [c["market_decay"] for c in self.d["chips"]]
-        self.assertEqual(len(model), 1, "the model has one obsolescence rate")
-        self.assertGreater(max(market) - min(market), 1.0,
-                           "the traded generations do not share one")
+        self.assertGreater(max(market) - min(market), 1.0)
+        model = {round(c["model_decay"], 3) for c in self.d["chips"]}
+        self.assertEqual(len(model), len(self.d["chips"]),
+                         "four fitted decays should give four model slopes")
+
+    def test_zeroing_every_decay_restores_one_shared_rate(self) -> None:
+        """The null, now that it is no longer the default.
+
+        With nothing per generation left, the shared cost floor and the shared
+        scarcity cycle are all that remain and the log shape has to be
+        identical across four very different cost stacks.  That is a property
+        of the model, so it has to survive the defaults moving off it."""
+        d = create_app().test_client().post("/api/cross", json={
+            f"chip.{c}_decay": 0.0
+            for c in ("h100", "h200", "b200", "b300")}).get_json()
+        slopes = [c["model_decay"] for c in d["chips"]]
+        # Simulated paths, so "identical" is to Monte Carlo noise: these agree
+        # to five decimal places on a number reported in per cent a year.
+        self.assertLess(max(slopes) - min(slopes), 1e-4, slopes)
 
     def test_each_chip_carries_its_ladder_points(self) -> None:
         for c in self.d["chips"]:

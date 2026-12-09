@@ -1,4 +1,4 @@
-/* Shell: three tabs on one shared parameter vector.
+/* Shell: four tabs on one shared parameter vector.
  *
  * It was six screens.  One claim per screen is a good rule for a deck and a
  * bad one for a terminal: six tabs meant six sparse pages, a lot of chrome per
@@ -15,7 +15,13 @@
  * Being able to walk that chain live, in one direction, is the point of the
  * whole thing, and it is easier to see now that the chain is on one surface.
  *
- * Keyboard: 1-3 switch tabs, P opens every parameter, R resets to the
+ * The markets tab came last and sits first.  Everything else here is the
+ * model talking to itself; that one is the only screen where a price I did not
+ * make sets the terms, and it reads a live feed rather than the committed
+ * snapshot the pricing tabs use.  If one screen has to survive the walk to the
+ * interview room, it is that one.
+ *
+ * Keyboard: 1-4 switch tabs, P opens every parameter, R resets to the
  * calibrated set.  On a shared screen that is faster than hunting for a tab.
  */
 
@@ -24,14 +30,16 @@ import { getSchema, useEndpoint } from "./api";
 import type { Core, ParamSpec, Vals } from "./api";
 import { Drawer, Rail } from "./components/Controls";
 import { money, num, pct } from "./charts/kit";
+import { Markets } from "./views/Markets";
 import { MonteCarlo } from "./views/MonteCarlo";
 import { Annex } from "./views/Annex";
 import { Pricing } from "./views/Pricing";
 
 const VIEWS = [
-  { id: "mc", label: "MONTE CARLO", key: "1" },
-  { id: "annex", label: "ANNEX", key: "2" },
-  { id: "pricing", label: "FORWARD CURVE", key: "3" },
+  { id: "markets", label: "MARKETS", key: "1" },
+  { id: "mc", label: "MONTE CARLO", key: "2" },
+  { id: "annex", label: "ANNEX", key: "3" },
+  { id: "pricing", label: "FORWARD CURVE", key: "4" },
 ] as const;
 
 type ViewId = (typeof VIEWS)[number]["id"];
@@ -40,12 +48,15 @@ type ViewId = (typeof VIEWS)[number]["id"];
  *  The pricing tab inherits the four original screens' rails at once, so its
  *  order is the chain: cost first, quote last. */
 const RAIL_VIEWS: Record<ViewId, readonly string[]> = {
+  markets: ["markets"],
   mc: ["mc"],
   annex: ["annex"],
   pricing: ["thesis", "curve", "quote", "risk"],
 };
 
 const RAIL_ORDER: Record<ViewId, string[]> = {
+  markets: ["Cost floor", "Chip cross-section", "Spot dynamics",
+            "Forward curve"],
   mc: ["GBM model", "Simulation"],
   annex: ["Full-cost anchor", "Cash cost", "Two-factor dynamics",
           "Obsolescence", "Calibration"],
@@ -55,6 +66,7 @@ const RAIL_ORDER: Record<ViewId, string[]> = {
 };
 
 const HINT: Record<ViewId, string> = {
+  markets: "LIVE FEED · 32 TRADED CONTRACTS · THE ONLY PRICES I DID NOT MAKE",
   mc: "STANDALONE EXHIBIT · READS ONLY ITS OWN mc.* INPUTS",
   annex: "THE COVER-LETTER FRAMEWORK · ILLUSTRATIVE PARAMETERS",
   pricing: "INVOICE LINE → CLEARING PRICE → FORWARD → TWO-SIDED QUOTE",
@@ -62,7 +74,7 @@ const HINT: Record<ViewId, string> = {
 
 function fromHash(): ViewId {
   const h = location.hash.replace("#", "");
-  return (VIEWS.find((v) => v.id === h)?.id ?? "mc") as ViewId;
+  return (VIEWS.find((v) => v.id === h)?.id ?? "markets") as ViewId;
 }
 
 export default function App() {
@@ -175,6 +187,7 @@ export default function App() {
             </div>
           </aside>
           <main className="main">
+            {view === "markets" && <Markets vals={vals} />}
             {view === "mc" && <MonteCarlo vals={vals} />}
             {view === "annex" && <Annex vals={vals} />}
             {view === "pricing" && <Pricing vals={vals} onApply={onApply} />}

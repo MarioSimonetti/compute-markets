@@ -220,6 +220,11 @@ def implied(ladder: Ladder) -> dict[str, object]:
         "strikes": [float(x) for x in ladder.strikes],
         "market_surv": [float(x) for x in monotone(np.array(ladder.mid))],
         "mean_bid": float(lo["mean"]), "mean_ask": float(hi["mean"]),
+        # The same width on the median.  The mean's width is contaminated by
+        # the fitted tail, which is the same on both sides; the median's comes
+        # only from quotes, so it is the honest answer to "how precisely does
+        # this book know its own number?"
+        "median_bid": float(lo["median"]), "median_ask": float(hi["median"]),
         **mid,
     }
 

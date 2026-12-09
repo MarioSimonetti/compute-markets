@@ -11,8 +11,14 @@ The four tiers matter more than the numbers:
 |---|---|---|
 | **Measured** | read off a published series or filing | 13 |
 | **Derived** | arithmetic on measured quantities, shown below | 6 |
-| **Fitted** | solved so the model reproduces an observed price | 2 |
-| **Judgement** | no observable pins it; stated and owned | 12 |
+| **Fitted** | solved so the model reproduces an observed price | 6 |
+| **Judgement** | no observable pins it; stated and owned | 8 |
+
+Four of those moved from judgement to fitted in this revision: the
+per-generation **own obsolescence** rates, which used to default to zero and
+now default to what each generation's own traded ladder implies. "Assume no
+generational decay" is not a measurement, and thirty-two cash-settled contracts
+are. The arithmetic of the move is below under *the chip cross-section*.
 
 Everything not listed here is a numerical or desk-policy setting (path counts,
 risk aversion, CVaR level, ticket size, book limit) and is not a claim about
@@ -82,7 +88,7 @@ capacity actually switches off.
 | `struct.demand_elasticity` | **0.35** | judgement | short-run only: within a quarter the workloads are already committed |
 | `struct.invest_elasticity` | **1.4** | judgement | at these defaults the supply ceiling binds first, so this **saturates above ~1.4** |
 | `struct.demand_growth_terminal` | **0.15**/yr | judgement | Counterpoint has the AI-ASIC market compounding at 34% to 2027; this is the slower world beyond it |
-| `struct.demand_growth_halflife` | **2.0** yr | judgement | nothing observable pins it, and it carries most of the risk premium |
+| `struct.demand_growth_halflife` | **2.0** yr | judgement | nothing observable pins it, and it carries most of the risk premium. The traded board wants it **at or below 0.25 yr** — the floor of its range — in every fit, on both books, at every prior weight. Not adopted: it only works paired with an initial growth rate the board also wants raised to ~0.68, and that one is *derived* from an equilibrium restriction. Moving the half-life alone makes the shared cycle fall too fast and every generation then needs a *negative* own decay |
 
 ### Demand growth is identified off the supply side, not off a forecast
 
@@ -290,34 +296,76 @@ the shape:
 | Production cost | $1.68 | $1.87 | $3.18 | $3.85 |
 | Rent multiple vs H100 | 1.00 | 1.99 | 1.59 | 1.57 |
 | **Traded decay to Dec-28** | −25%/yr | −23%/yr | −28%/yr | −16%/yr |
-| Model decay | −7%/yr | −7%/yr | −7%/yr | −7%/yr |
+| Traded decay, weighted over all 8 months | −14%/yr | −17%/yr | −26%/yr | −15%/yr |
+| Model decay, shipped | −19%/yr | −21%/yr | −26%/yr | −15%/yr |
+| Model decay at the old null (δ = 0) | −11%/yr | −11%/yr | −10%/yr | −9%/yr |
 | Step-down this implies | ≥0.50 | 0.48 | ≥0.50 | 0.35 |
 | Capex this implies | $35k (identity) | $88k | $118k | $142k |
+| Utilisation this implies | 85% (identity) | 42% | 53% | 54% |
 
 Only capex and board power vary by chip; cost of capital, PUE, power price,
 O&M and utilisation belong to the operator rather than to the silicon. Both
-per-chip inputs are **judgement** — no public invoice pins a 2026 B300 — which
-is why the table reports what the traded curve implies they would have to be
-rather than asserting a figure, and why the H100 column reproduces its own
-input exactly.
+per-chip *cost* inputs are **judgement** — no public invoice pins a 2026
+B300 — which is why the table reports what the traded curve implies they would
+have to be rather than asserting a figure, and why the H100 column reproduces
+its own input exactly.
+
+The third per-chip input is **fitted**, and it is the one this section changed.
+Each generation's own obsolescence used to default to zero, which made the four
+model curves exactly parallel: an assumption dressed as a control. All four now
+default to the decay that minimises that generation's basis against its *own*
+eight traded months, with the shared cycle held fixed:
+
+| | H100 | H200 | B200 | B300 |
+|---|---|---|---|---|
+| Own obsolescence, shipped | **+15%/yr** | **+18%/yr** | **+27%/yr** | **+9%/yr** |
+| Within a tenth of the optimum | +8…+22 | +15…+21 | +23…+30 | +6…+13 |
+| Its own RMS basis, shipped | 8.0% | 3.9% | 4.2% | 4.5% |
+| Its own RMS basis, at the old null | 10.6% | 9.5% | 12.9% | 6.5% |
+| Back-month basis, shipped | −11.5% | −5.2% | −1.8% | −4.0% |
+| Back-month basis, at the old null | −28.3% | −26.5% | −32.9% | −15.4% |
+
+Three things are worth saying about that table rather than leaving them to be
+found. The scan is a *joint* minimum and not a greedy one: a chip's anchor is
+its own cost floor times the shared multiplier and neither depends on any
+decay, so the four are exactly separable and one-at-a-time is the optimum.
+The H100's likelihood is by far the flattest, which is what you would expect of
+the one generation whose level is pinned to the index the model is calibrated
+to — its 8.0% residual is the worst of the four and most of it is index basis.
+And the ordering was not imposed: the B200 has a direct successor shipping and
+comes out steepest, the B300 is the frontier and comes out flattest, in every
+fit on both books.
+
+Zeroing all four is one drag away and two tests pin the parallel-curve property
+so it cannot drift. It is no longer the default, because "assume no
+generational decay" was never a measurement and thirty-two traded contracts
+have something to say about it.
 
 Two readings, and the second is the one to take to a desk:
 
-1. The model gives every generation the same decay rate by construction, and
-   the market gives them four different ones. The step-down needed to reconcile
-   them sits at or beyond the top of that parameter's plausible range, so the
-   missing channel is not obsolescence — it is that a generation's scarcity
-   *rent* decays as the frontier takes the marginal workload.
+1. The *old* model gave every generation the same decay rate by construction
+   and the market gave them four different ones; the four rates above are that
+   gap closed by measurement rather than by assumption. What is left is a
+   **curvature** residual, not a level-of-decay one: the shipped model decay
+   now overshoots the traded slope on the two older generations (−19 against
+   −14, −21 against −17) while landing on it for the two newer. A decay is a
+   log-linear tilt, so it can move a curve's average slope but not how convex
+   it is — and this model is too convex. It falls too steeply into the
+   18-month build lag and flattens too much after it. The shared step-down
+   cannot fix that either: reconciling the slopes with one would need ≥0.50, at
+   or beyond the top of its plausible range. It is the wrong instrument for a
+   shape problem.
 2. Either frontier silicon costs well above these assumptions, or it earns
    materially more rent over cost than a legacy part does. The market cannot
    separate those two; a quote sheet can.
 
 ### Reading the parameters back off those prices
 
-The table above is the null -- every generation given the same decay -- and
-that view stays in the app precisely so the independent test is not spent.
-Beside it sits the inverse problem: what would the parameters have to be for
-this model to have printed those thirty-two prices?
+The section above reads the four own-obsolescence rates off the four ladders
+one at a time, with everything shared held where the evidence put it. This one
+asks the looser question: what would the *shared* parameters have to be for
+this model to have printed all thirty-two prices at once? It is a different
+fit, it is not what ships, and the previous section says why.
 
 Four market-wide parameters are searched. Per generation there are two more, a
 level `k_c` and an **own obsolescence** `d_c`, both linear in logs and both
@@ -333,9 +381,20 @@ and ask-side integrated ladder -- the width the market puts on its own number.
 | Investment response | 1.40× | 1.000 | 0.578 | 0.413 |
 | Scarcity convexity | 1.60 | 0.500 | 1.71 | 0.469 |
 
+Two fits produce two sets of per-generation decays and the difference is not
+noise. The shipped defaults are a *conditional* fit, described above: the
+shared cycle held fixed, each decay read off its own ladder. The table below is
+the *joint* fit, which is free to trade cycle against decay and does — with the
+half-life driven to its floor the shared curve already falls fast, so less
+per-generation decay is needed and the numbers come out lower. Loosening the
+prior slides all four up together by the same amount, which is the clean
+statement of what is identified here: the **spread** between generations, not
+its common level.
+
 | Per generation | H100 | H200 | B200 | B300 |
 |---|---|---|---|---|
-| Own obsolescence | +1.8%/yr | +4.5%/yr | **+18.3%/yr** | −0.7%/yr |
+| Own obsolescence, shipped (conditional) | +15%/yr | +18%/yr | **+27%/yr** | +9%/yr |
+| Own obsolescence, joint fit | +1.8%/yr | +4.5%/yr | **+18.3%/yr** | −0.7%/yr |
 | Model decay, fitted | −20%/yr | −22%/yr | −32%/yr | −18%/yr |
 | Traded decay | −25%/yr | −23%/yr | −28%/yr | −16%/yr |
 | Worst single contract | 9.8% | 2.2% | 6.1% | 3.3% |
@@ -347,17 +406,24 @@ it inside the traded horizon.
 
 The residual decomposes, and the decomposition is the useful part:
 
-| Across the 32 contracts | |
+| Across the 32 contracts, weighted by each book's own width | |
 |---|---|
-| Uncalibrated, as the null draws it | 11.9% |
-| Free level and decay per generation, no cycle at all | 5.0% |
-| Shared cycle on the sliders, decays free | 5.1% |
-| Everything fitted | **3.1%** |
+| The old null: no own obsolescence at all | 11.9% |
+| Free level and decay per generation, no cycle at all (the benchmark) | 5.0% |
+| **As shipped**: cycle on the sliders, decays off the ladders | **5.1%** |
+| Everything fitted: the shared cycle re-solved as well | **3.1%** |
 
-That is about 2.1× the quoted bid-ask, so close but not inside the book. Most
-of the gap is per-generation obsolescence; the shared cycle is worth a further
-two points on top of a free line per contract, which is what says the structure
-is doing work rather than decorating.
+Read that top to bottom. Moving the four own-obsolescence rates off zero and
+onto what their own ladders say is worth **6.8 points of the 8.8** available,
+and it takes the board from 91% of contracts inside the model's interquartile
+range to **100%** — unweighted RMS 10.2% to 5.4%. The shipped model then sits
+level with an unrestricted line per generation, 5.1% against 5.0%, while
+spending four per-generation parameters where the line spends eight. Only
+re-fitting the shared cycle actually beats it, at 3.1% — and that is the step
+deliberately *not* adopted as a default, because the cycle's parameters have
+external evidence behind them and the obsolescence rates had none at all.
+
+3.1% is about 2.1× the quoted bid-ask, so close but not inside the book.
 
 **One parameter is given up to buy that freedom.** Market-wide cost deflation
 is a decay common to all four generations, and four free per-generation decays
